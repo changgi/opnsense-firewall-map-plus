@@ -1,0 +1,92 @@
+# Firewall Map+ — OPNsense 보안 관제 대시보드
+
+OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 차단 현황, Suricata IDS · CrowdSec 탐지, 실시간 차단 로그를 한 화면에서 보는 **정적 웹 대시보드**입니다.
+외부 CDN·외부 폰트·프레임워크 **0** — HTML/CSS/JS와 인라인 SVG 지도만으로 동작합니다.
+
+- 라이브: https://changgi.github.io/opnsense-firewall-map-plus/
+- 영감을 준 프로젝트: [claudioguareschi/opnsense-dashboard-plus](https://github.com/claudioguareschi/opnsense-dashboard-plus) (BSD-2-Clause) — 독립 구현이며 원본 코드를 포함하지 않습니다.
+- 구축 런북(같은 저장소): [`docs/OPNsense_구축_런북.md`](docs/OPNsense_구축_런북.md) · [`docs/OPNsense_구축_런북.pdf`](docs/OPNsense_구축_런북.pdf)
+
+![데스크톱 — 세계 위협 지도](docs/screenshots/desktop-1920-top.png)
+![대한민국 시도별 위협 지도](docs/screenshots/desktop-1920-korea.png)
+
+## 기능
+
+| 영역 | 내용 |
+|---|---|
+| **Firewall Map+** | 세계 지도(176개국) 위에 방화벽(서울)에서 오가는 연결을 아크로 표시. 초록=아웃바운드 허용, 주황=인바운드 허용, 빨강=차단, 크림슨=위협 통과, 앰버=IDS 경보. 2초 샘플링 시뮬레이션, 일시정지, 확대/축소 |
+| **대한민국 지도** | 17개 시도 경계(자연지리)를 탐지 건수로 히트맵 표시, 시도 클릭 → 상세 |
+| **쉬운 말 상세** | 점·선 클릭 → 판정 배지 + 한 문장 설명 + 출발지·ASN·서비스·규칙·엔진·전송량 표 |
+| **Top Talkers** | 국가별 차단·탐지 순위 + 스파크라인, 클릭 → 국가 필터 |
+| **GeoIP 차단 현황** | `FWMAP_GeoIP_BLOCK` 10개국(중국·홍콩·싱가포르·러시아·북한·베트남·인도네시아·루마니아·불가리아·몰도바) 차단 수·비중 막대, 클릭 → 필터 |
+| **Suricata / CrowdSec** | 최근 IDS 경보(심각도·시그니처·출발지)와 활성 CrowdSec 차단(시나리오·출처·기간) 피드 |
+| **실시간 차단 로그** | 필터 칩(차단·허용·경보·위협 통과) + 엔진 선택 + 검색 + 더 보기 + **CSV 내보내기**(UTF-8 BOM) |
+| **필터·검색** | 트래픽 종류 칩, 서비스, 국가, 자유 검색(IP·국가·도시·ASN·서비스·규칙) |
+| **OPNsense 실서버 API 연결** | 데모 모드 ↔ **LIVE(실서버)** 모드. 로컬 브리지(`tools/opnsense-bridge.mjs`)로 OPNsense 방화벽 로그를 읽어옵니다 |
+| **접근성** | 키보드 포커스, 스킵 링크, `prefers-reduced-motion`, 44px 터치 타겟, WCAG AA 명도 대비, 모바일 390px 대응 |
+
+## 데모 모드 vs 실서버(LIVE) 모드
+
+### 데모 모드 (기본)
+- 모든 IP는 **RFC 5737 문서용 주소 대역**(`203.0.113.0/24`, `198.51.100.0/24`, `192.0.2.0/24`), ASN·기관명은 **합성 이름**입니다.
+- 2초마다 새 이벤트가 생성되고 KPI·지도·로그·피드가 함께 갱신됩니다.
+- 실제 차단·해제 동작은 없습니다. (화면 안내에도 표시)
+
+### 실서버 모드 (LIVE)
+브라우저(HTTPS 페이지)에서 OPNsense API(사설 IP·자체 서명 인증서)를 직접 부르면 **CORS · 혼합 콘텐츠 · 인증서** 오류에 막힙니다. 그래서 키를 브라우저에 넣지 않고, `127.0.0.1`에서만 듣는 **로컬 브리지**를 사용합니다.
+
+```sh
+# 1) OPNsense: System ▸ Access ▸ Users ▸ (전용 사용자) ▸ API keys 에서 Key/Secret 발급 (관리자 비밀번호 아님)
+# 2) 내 PC에서 브리지 실행 (Node 18+, 의존성 0)
+OPN_URL=https://192.168.1.1 \
+OPN_KEY=<API Key> \
+OPN_SECRET=<API Secret> \
+node tools/opnsense-bridge.mjs
+# 기본 http://127.0.0.1:8787 · 자체 서명 인증서면 OPN_TLS_INSECURE=1 (로컬 LAN 전용)
+```
+
+3) 대시보드 상단 **API 연결** → **로컬 브리지** → `http://127.0.0.1:8787` → **연결 테스트**.
+연결되면 배지가 `LIVE · 실서버`로 바뀌고 OPNsense `/api/diagnostics/firewall/log` 로그가 흐릅니다. **데모 모드로 되돌리기**로 언제든 복귀.
+
+- 브리지가 제공하는 경로: `GET /api/health`, `GET /api/firewall/log?limit=N` (OPNsense 응답 정규화)
+- 실서버 로그에 국가·좌표 정보가 없으면 지도에는 그리지 않고 로그에만 표시합니다 (`🏳️ 실서버`).
+- 연결 설정은 `sessionStorage`(탭 세션)에만 저장되고, 탭을 닫으면 사라집니다. API Secret은 로그·화면·저장소 어디에도 출력하지 않습니다.
+
+## 로컬에서 열기
+
+```sh
+cd site   # (또는 저장소 루트)
+python3 -m http.server 8123
+# http://127.0.0.1:8123/index.html
+```
+
+정적 파일이라 GitHub Pages·Vercel·Netlify 어디든 그대로 올리면 됩니다. (상대경로만 사용)
+
+## 파일 구조
+
+```
+index.html                 페이지 (섹션·모달 마크업)
+assets/
+  styles.css               디자인 토큰·컴포넌트·반응형·reduced-motion
+  app.js                   데이터 생성·지도(SVG)·로그·필터·API 연결
+  world-map-data.js        세계 176개국 SVG 경로 (Natural Earth 110m)
+  korea-map-data.js        대한민국 17개 시도 SVG 경로 (Natural Earth 10m)
+tools/
+  opnsense-bridge.mjs      실서버 연결용 로컬 읽기 전용 브리지 (Node 18+)
+docs/
+  OPNsense_구축_런북.md/.pdf  실제 구축 런북 (GeoIP·Suricata·CrowdSec·Firewall Map+)
+  screenshots/             스크린샷
+```
+
+## 데이터 · 라이선스
+
+- **지도 경계**: [Natural Earth](https://github.com/nvkelso/natural-earth-vector) (public domain) — 세계 110m 국가, 10m 대한민국 시도
+- **코드**: MIT License © 2026 송창기 (changgi) — [LICENSE](LICENSE)
+- **참고**: Firewall Map+ / Dashboard Plus 아이디어는 [claudioguareschi/opnsense-dashboard-plus](https://github.com/claudioguareschi/opnsense-dashboard-plus) (BSD-2-Clause)에서 영감을 받았습니다. 이 저장소는 독립 구현이며 원본 코드·이미지를 포함하지 않습니다.
+- OPNsense · Suricata · CrowdSec은 각 소유자의 상표이며 이 대시보드는 OPNsense 공식 제품이 아닙니다.
+- **표시되는 모든 IP·ASN·기관명·로그는 시연용 합성 데이터**입니다. 실제 개인정보·비밀번호·실계정은 들어 있지 않습니다.
+
+## 검수
+
+- Playwright 실검수 27개 항목 ALL PASS — 데스크톱 1920×1080 · 모바일 390×844 (가로 넘침 0, 콘솔 오류 0, 44px 터치 타겟 100%, 인터랙션·CSV·모달·브리지 LIVE 전환)
+- 디자인 17선 자동 감사 `design_17_audit.py`: **100.0 / 100 (A+)**

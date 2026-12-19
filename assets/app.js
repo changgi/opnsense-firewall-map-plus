@@ -1,0 +1,1468 @@
+/* =============================================================================
+   Firewall Map+ — OPNsense 보안 관제 대시보드 (데모 시뮬레이션 + 실서버 브리지 연결)
+   외부 라이브러리/CDN 0 · 의존 없음
+   - 모든 IP/ASN/기관명/로그는 RFC 5737 문서용 주소 대역과 합성 이름으로 만든 시연 데이터입니다.
+   ============================================================================= */
+(function () {
+  'use strict';
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 0. 유틸
+  // ─────────────────────────────────────────────────────────────────────────
+  const $ = (s, root) => (root || document).querySelector(s);
+  const $$ = (s, root) => Array.from((root || document).querySelectorAll(s));
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const fmtInt = (n) => Math.round(n).toLocaleString('ko-KR');
+  const fmtTime = (ts) => { const d = new Date(ts); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); };
+  const fmtDateTime = (ts) => { const d = new Date(ts); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + fmtTime(ts); };
+  const fmtBytes = (n) => {
+    if (!n) return '0 B';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  };
+  const svgEl = (tag, attrs, parent) => {
+    const e = document.createElementNS(SVGNS, tag);
+    if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+  function pickWeighted(rng, pairs) {
+    let total = 0;
+    for (const p of pairs) total += p[1];
+    let r = rng() * total;
+    for (const p of pairs) { r -= p[1]; if (r <= 0) return p[0]; }
+    return pairs[pairs.length - 1][0];
+  }
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 1. 정적 데이터 — 국가 · 도시 · 조직(합성) · 서비스 · 호스트 · 시그니처
+  // ─────────────────────────────────────────────────────────────────────────
+  const HOME = { lat: 37.5665, lon: 126.978, ip: '203.0.113.10', city: '서울', name: '우리 집 방화벽' };
+
+  // [iso, 이름, 국기, 차단여부, 도시[], 조직(ASN 포함, 합성)]
+  const COUNTRY_LIST = [
+    ['CN', '중국', '🇨🇳', true,
+      [['베이징', 39.90, 116.40], ['상하이', 31.23, 121.47], ['선전', 22.54, 114.06], ['청두', 30.57, 104.07], ['광저우', 23.13, 113.26]],
+      ['AS64501 CN-Northlink Transit', 'AS64502 Shenzhen Halo Cloud', 'AS64503 Beijing Eastgate Data']],
+    ['HK', '홍콩', '🇭🇰', true, [['홍콩', 22.32, 114.17]], ['AS64510 HK-Harbourline Net']],
+    ['SG', '싱가포르', '🇸🇬', true, [['싱가포르', 1.35, 103.82]], ['AS64520 LionCity Edge AS']],
+    ['RU', '러시아', '🇷🇺', true,
+      [['모스크바', 55.75, 37.62], ['상트페테르부르크', 59.93, 30.34], ['노보시비르스크', 55.03, 82.92]],
+      ['AS64530 Volga-Don Telecom', 'AS64531 Siberia Relay Networks']],
+    ['KP', '북한', '🇰🇵', true, [['평양', 39.03, 125.75]], ['AS64540 Pyongyang Metro Link']],
+    ['VN', '베트남', '🇻🇳', true, [['하노이', 21.03, 105.85], ['호찌민', 10.82, 106.63]], ['AS64550 RedRiver Datacom']],
+    ['ID', '인도네시아', '🇮🇩', true, [['자카르타', -6.21, 106.85]], ['AS64560 Nusantara Fiber']],
+    ['RO', '루마니아', '🇷🇴', true, [['부쿠레슈티', 44.43, 26.10]], ['AS64570 Carpathia Hosting']],
+    ['BG', '불가리아', '🇧🇬', true, [['소피아', 42.70, 23.32]], ['AS64580 Sofia RapidNet']],
+    ['MD', '몰도바', '🇲🇩', true, [['키시너우', 47.01, 28.86]], ['AS64590 Dniester Broadband']],
+    ['US', '미국', '🇺🇸', false,
+      [['애시번', 39.04, -77.49], ['샌호세', 37.34, -121.89], ['보드먼', 45.84, -119.70], ['시애틀', 47.61, -122.33]],
+      ['AS64595 Boardman Cloud Works', 'AS64596 Ashburn Edge Systems']],
+    ['JP', '일본', '🇯🇵', false, [['도쿄', 35.68, 139.69], ['오사카', 34.69, 135.50]], ['AS64600 Tokyo Bay Transit']],
+    ['DE', '독일', '🇩🇪', false, [['프랑크푸르트', 50.11, 8.68]], ['AS64610 Frankfurt Backbone']],
+    ['NL', '네덜란드', '🇳🇱', false, [['암스테르담', 52.37, 4.90]], ['AS64615 Amsterdam IX Edge']],
+    ['GB', '영국', '🇬🇧', false, [['런던', 51.51, -0.13]], ['AS64620 London Docklands Net']],
+    ['FR', '프랑스', '🇫🇷', false, [['파리', 48.86, 2.35]], ['AS64625 Paris Seine Transit']],
+    ['CA', '캐나다', '🇨🇦', false, [['토론토', 43.65, -79.38]], ['AS64630 Toronto Northline']],
+    ['AU', '호주', '🇦🇺', false, [['시드니', -33.87, 151.21]], ['AS64640 Sydney Harbour Cloud']],
+    ['TW', '대만', '🇹🇼', false, [['타이베이', 25.03, 121.57]], ['AS64650 Taipei Formosa Link']],
+    ['IN', '인도', '🇮🇳', false, [['뭄바이', 19.08, 72.88]], ['AS64655 Mumbai Deccan Net']],
+    ['TR', '튀르키예', '🇹🇷', false, [['이스탄불', 41.01, 28.98]], ['AS64660 Bosphorus Transit']],
+    ['BR', '브라질', '🇧🇷', false, [['상파울루', -23.55, -46.63]], ['AS64665 Sao Paulo Sul Net']],
+    ['PL', '폴란드', '🇵🇱', false, [['바르샤바', 52.23, 21.01]], ['AS64670 Vistula Data']],
+    ['UA', '우크라이나', '🇺🇦', false, [['키이우', 50.45, 30.52]], ['AS64675 Dnipro Link']],
+    ['NG', '나이지리아', '🇳🇬', false, [['라고스', 6.52, 3.38]], ['AS64680 Lagos Coast Net']],
+    ['ZA', '남아프리카공화국', '🇿🇦', false, [['요하네스버그', -26.20, 28.05]], ['AS64685 Highveld Fiber']],
+    ['MX', '멕시코', '🇲🇽', false, [['멕시코시티', 19.43, -99.13]], ['AS64690 Anahuac Cloud']],
+    ['TH', '태국', '🇹🇭', false, [['방콕', 13.76, 100.50]], ['AS64695 Chao Phraya Net']],
+    ['PH', '필리핀', '🇵🇭', false, [['마닐라', 14.60, 120.98]], ['AS64700 Luzon Bay Telecom']],
+    ['MY', '말레이시아', '🇲🇾', false, [['쿠알라룸푸르', 3.14, 101.69]], ['AS64705 Strait Link']],
+    ['KR', '대한민국', '🇰🇷', false, [['서울', 37.5665, 126.978], ['부산', 35.18, 129.07], ['대구', 35.87, 128.60], ['대전', 36.35, 127.38]], ['AS64710 Hanul ISP']]
+  ];
+
+  const COUNTRIES = {};
+  COUNTRY_LIST.forEach((c) => {
+    const orgs = c[5].map((o) => { const sp = o.indexOf(' '); return { asn: o.slice(0, sp), name: o.slice(sp + 1) }; });
+    COUNTRIES[c[0]] = { iso: c[0], name: c[1], flag: c[2], blocked: c[3], cities: c[4], orgs: orgs };
+  });
+  const BLOCKED_ISO = COUNTRY_LIST.filter((c) => c[3]).map((c) => c[0]);
+  const ALLOWED_ISO = COUNTRY_LIST.filter((c) => !c[3]).map((c) => c[0]);
+  const ALL_ISO = COUNTRY_LIST.map((c) => c[0]);
+  // 실서버(브리지) 로그처럼 국가 정보가 없는 행을 담는 가상 국가
+  COUNTRIES.ZZ = { iso: 'ZZ', name: '실서버', flag: '🏳️', blocked: false, cities: [['—', 0, 0]], orgs: [{ asn: '—', name: 'OPNsense' }] };
+
+  // ISO 3166-1 numeric → alpha-2 (세계 지도 하이라이트용)
+  const ID2ISO = {
+    '156': 'CN', '344': 'HK', '702': 'SG', '643': 'RU', '408': 'KP', '704': 'VN', '360': 'ID', '642': 'RO', '100': 'BG', '498': 'MD',
+    '840': 'US', '392': 'JP', '276': 'DE', '528': 'NL', '826': 'GB', '250': 'FR', '124': 'CA', '036': 'AU', '158': 'TW', '356': 'IN',
+    '792': 'TR', '076': 'BR', '616': 'PL', '804': 'UA', '566': 'NG', '710': 'ZA', '484': 'MX', '764': 'TH', '608': 'PH', '458': 'MY', '410': 'KR'
+  };
+
+  const BLOCK_WEIGHTS = [['CN', 38], ['RU', 14], ['HK', 11], ['SG', 9], ['VN', 8], ['ID', 6], ['KP', 4], ['RO', 4], ['BG', 3], ['MD', 3]];
+  const ALLOW_WEIGHTS = [['US', 30], ['JP', 18], ['DE', 9], ['NL', 7], ['GB', 6], ['CA', 5], ['AU', 4], ['FR', 4], ['TW', 4], ['KR', 4], ['IN', 3], ['TR', 2], ['BR', 2], ['PL', 2]];
+  const DOMESTIC_WEIGHTS = [['KR', 1], ['JP', 1], ['US', 1], ['DE', 1], ['SG', 1], ['VN', 1], ['CN', 1]];
+
+  const SERVICES = {
+    ssh: { name: 'SSH', port: 22, proto: 'tcp' },
+    http: { name: 'HTTP', port: 80, proto: 'tcp' },
+    https: { name: 'HTTPS', port: 443, proto: 'tcp' },
+    dns: { name: 'DNS', port: 53, proto: 'udp' },
+    rdp: { name: 'RDP', port: 3389, proto: 'tcp' },
+    smb: { name: 'SMB', port: 445, proto: 'tcp' },
+    telnet: { name: 'Telnet', port: 23, proto: 'tcp' },
+    mysql: { name: 'MySQL', port: 3306, proto: 'tcp' },
+    other: { name: '기타', port: 0, proto: 'tcp' }
+  };
+  const OTHER_PORTS = [21, 25, 110, 143, 161, 5060, 5900, 6379, 8080, 8443, 9200, 11211];
+  const SVC_BY_PORT = { 22: 'ssh', 80: 'http', 443: 'https', 53: 'dns', 3389: 'rdp', 445: 'smb', 23: 'telnet', 3306: 'mysql' };
+
+  const HOSTS = [
+    { ip: '192.168.10.21', name: '데스크톱', role: '워크스테이션' },
+    { ip: '192.168.10.34', name: 'NAS', role: '파일 서버' },
+    { ip: '192.168.10.41', name: '미니PC', role: '개발 서버' },
+    { ip: '192.168.10.50', name: '홈페이지', role: '포트 포워드 443' },
+    { ip: '192.168.10.55', name: '아이폰', role: '모바일' },
+    { ip: '192.168.10.60', name: 'IoT 카메라', role: 'IoT' }
+  ];
+
+  const SURICATA_SIGS = [
+    { sig: 'ET SCAN Potential SSH Scan', sev: 2, svc: 'ssh', out: false },
+    { sig: 'ET SCAN Potential VNC Scan 5900-5920', sev: 2, svc: 'other', port: 5900, out: false },
+    { sig: 'ET SCAN NMAP -sS Window 1024', sev: 3, svc: 'other', port: 8080, out: false },
+    { sig: 'ET SCAN Sipvicious User-Agent Detected (friendly-scanner)', sev: 2, svc: 'dns', out: false },
+    { sig: 'ET EXPLOIT Possible Apache Log4j RCE Attempt', sev: 1, svc: 'https', out: false },
+    { sig: 'ET MALWARE Mirai Botnet CNC Checkin', sev: 1, svc: 'http', out: false },
+    { sig: 'ET TROJAN CoinMiner Known Malicious Stratum Authline', sev: 2, svc: 'other', port: 3333, out: true },
+    { sig: 'ET WEB_SERVER WebShell Generic - wget http - POST', sev: 1, svc: 'https', out: false },
+    { sig: 'ET DNS Query to a *.top domain - Likely Hostile', sev: 3, svc: 'dns', out: true },
+    { sig: 'ET POLICY Cleartext Password Submission to External Host', sev: 3, svc: 'http', out: true }
+  ];
+
+  const CROWDSEC_SCENARIOS = [
+    { id: 'ssh:bruteforce', label: 'SSH 무차별 대입', svc: 'ssh' },
+    { id: 'http-probing', label: 'HTTP 경로 탐색', svc: 'http' },
+    { id: 'http-crawl-non_statics', label: '비정적 경로 크롤링', svc: 'https' },
+    { id: 'http-bad-user-agent', label: '비정상 User-Agent', svc: 'http' },
+    { id: 'ssh:auth-failure', label: 'SSH 인증 실패 반복', svc: 'ssh' }
+  ];
+
+  const SVC_W_BLOCKED = [['ssh', 28], ['telnet', 13], ['rdp', 10], ['http', 12], ['https', 10], ['smb', 7], ['mysql', 5], ['dns', 4], ['other', 11]];
+  const SVC_W_SCAN = [['ssh', 22], ['http', 18], ['https', 14], ['rdp', 12], ['telnet', 10], ['smb', 8], ['mysql', 6], ['dns', 4], ['other', 6]];
+  const SVC_W_OUT = [['https', 55], ['dns', 15], ['http', 10], ['ssh', 5], ['other', 15]];
+  const SVC_W_IN = [['https', 70], ['http', 20], ['ssh', 10]];
+
+  // 대한민국 시도 기준 통계 (시연용 합성)
+  const PROV_BASE = { 'KR-41': 31, 'KR-11': 24, 'KR-28': 9, 'KR-26': 7, 'KR-27': 4, 'KR-30': 3, 'KR-29': 2, 'KR-31': 2, 'KR-50': 1, 'KR-42': 3, 'KR-43': 2, 'KR-44': 3, 'KR-45': 1, 'KR-46': 2, 'KR-47': 3, 'KR-48': 3, 'KR-49': 2 };
+  const PROV_LABEL_OFFSET = { 'KR-11': [-2, -11], 'KR-28': [-30, 16], 'KR-50': [16, -8], 'KR-30': [14, 16], 'KR-29': [-6, 18], 'KR-27': [18, 3], 'KR-31': [20, 3], 'KR-26': [20, 4], 'KR-41': [30, -18], 'KR-42': [0, -14], 'KR-44': [-4, 12], 'KR-45': [0, -14], 'KR-46': [0, 14], 'KR-48': [0, 16], 'KR-47': [26, -8], 'KR-43': [0, -14], 'KR-49': [0, -18] };
+  const provCounts = Object.assign({}, PROV_BASE);
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 2. 상태
+  // ─────────────────────────────────────────────────────────────────────────
+  const state = {
+    view: 'world',          // world | korea
+    filter: 'all',          // all | outbound | inbound | blocked | threat | ids
+    service: 'all',
+    country: 'all',
+    search: '',
+    paused: false,
+    zoom: 1,
+    selectedId: null,
+    selectedProvince: null,
+    logAction: 'all',
+    logEngine: 'all',
+    logSearch: '',
+    logLimit: 30,
+    liveMode: false,
+    bridgeBase: null
+  };
+
+  const events = [];          // 최신이 앞 (최대 300)
+  const MAX_EVENTS = 300;
+  let seq = 0;
+  let rng = mulberry32(20261219);
+  let tickCount = 0;
+  let liveTimer = 0;
+
+  const GEO_INIT = { CN: 352, RU: 118, HK: 96, SG: 82, VN: 62, ID: 44, RO: 30, KP: 18, BG: 12, MD: 8 };
+  const geoCounts = Object.assign({}, GEO_INIT);
+  const GEO_BASELINE = Object.values(GEO_INIT).reduce((a, b) => a + b, 0);
+
+  const COUNTERS_INIT = { flows: 126, blockedToday: 1284, geoBlocked: GEO_BASELINE, suricata: 37, crowdsec: 46, threatIps: 19 };
+  const counters = Object.assign({}, COUNTERS_INIT);
+  const sparks = {};
+  const delta = {};
+  const talkerSeries = {};
+  Object.keys(counters).forEach((k) => { sparks[k] = []; delta[k] = 0; });
+  ALL_ISO.forEach((iso) => { talkerSeries[iso] = []; });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 3. 합성 이벤트 생성
+  // ─────────────────────────────────────────────────────────────────────────
+  const isoSeed = {};
+  ALL_ISO.forEach((iso, i) => { isoSeed[iso] = i * 17 + 7; });
+
+  function synthIp(iso, n) {
+    const blocks = ['203.0.113.', '198.51.100.', '192.0.2.'];
+    const b = blocks[(isoSeed[iso] + n) % 3];
+    const host = (((isoSeed[iso] * 31 + n * 53) % 253) + 1);
+    return b + host;
+  }
+
+  function remoteOf(rng, iso) {
+    const c = COUNTRIES[iso];
+    const city = pick(rng, c.cities);
+    const org = pick(rng, c.orgs);
+    return { iso: iso, country: c, city: city[0], lat: city[1], lon: city[2], asn: org.asn, org: org.name };
+  }
+
+  function svcOf(rng, pairs) {
+    const k = pickWeighted(rng, pairs);
+    const base = SERVICES[k];
+    return { svc: k, port: k === 'other' ? pick(rng, OTHER_PORTS) : base.port, proto: base.proto };
+  }
+
+  function evBase(ev, rem) {
+    ev.iso = rem.iso;
+    ev.countryName = rem.country.name;
+    ev.city = rem.city;
+    ev.lat = rem.lat;
+    ev.lon = rem.lon;
+    ev.asn = rem.asn;
+    ev.org = rem.org;
+    return ev;
+  }
+
+  let ipCounter = 100;
+  function nextIp(iso) { ipCounter += 3; return synthIp(iso, ipCounter); }
+
+  function genGeoBlock(rng, ev) {
+    const iso = pickWeighted(rng, BLOCK_WEIGHTS);
+    const rem = remoteOf(rng, iso);
+    const s = svcOf(rng, SVC_W_BLOCKED);
+    evBase(ev, rem);
+    ev.action = 'block'; ev.cat = 'blocked'; ev.dir = 'in'; ev.engine = 'GeoIP';
+    ev.src = nextIp(iso); ev.srcName = '';
+    ev.dst = HOME.ip; ev.dstName = 'WAN';
+    ev.svc = s.svc; ev.port = s.port; ev.proto = s.proto;
+    ev.rule = 'FWMAP_GeoIP_BLOCK · WAN';
+    ev.bytes = 0;
+    return ev;
+  }
+
+  function genDefaultDeny(rng, ev) {
+    const iso = rng() < 0.45 ? pickWeighted(rng, BLOCK_WEIGHTS) : pick(rng, ALLOWED_ISO);
+    const rem = remoteOf(rng, iso);
+    const s = svcOf(rng, SVC_W_SCAN);
+    evBase(ev, rem);
+    ev.action = 'block'; ev.cat = 'blocked'; ev.dir = 'in'; ev.engine = 'Firewall';
+    ev.src = nextIp(iso); ev.srcName = '';
+    ev.dst = HOME.ip; ev.dstName = 'WAN';
+    ev.svc = s.svc; ev.port = s.port; ev.proto = s.proto;
+    ev.rule = 'Default deny / state violation rule';
+    ev.bytes = 0;
+    return ev;
+  }
+
+  function genCrowdSec(rng, ev) {
+    const iso = rng() < 0.5 ? pickWeighted(rng, BLOCK_WEIGHTS) : pick(rng, ALLOWED_ISO);
+    const rem = remoteOf(rng, iso);
+    const sc = pick(rng, CROWDSEC_SCENARIOS);
+    const base = SERVICES[sc.svc];
+    const origin = pickWeighted(rng, [['커뮤니티 블록리스트', 60], ['로컬 탐지', 25], ['관리자 차단', 15]]);
+    evBase(ev, rem);
+    ev.action = 'block'; ev.cat = 'blocked'; ev.dir = 'in'; ev.engine = 'CrowdSec';
+    ev.src = nextIp(iso); ev.srcName = '';
+    ev.dst = HOME.ip; ev.dstName = 'WAN';
+    ev.svc = sc.svc; ev.port = base.port; ev.proto = base.proto;
+    ev.rule = 'CrowdSec (IPv4) in';
+    ev.scenario = sc.id; ev.scenarioLabel = sc.label; ev.origin = origin;
+    ev.banMin = pick(rng, [60, 240, 240, 240, 1440, 10080]);
+    ev.bytes = 0;
+    return ev;
+  }
+
+  function genSuricata(rng, ev) {
+    const sig = pick(rng, SURICATA_SIGS);
+    const iso = sig.out ? pickWeighted(rng, ALLOW_WEIGHTS) : (rng() < 0.55 ? pickWeighted(rng, BLOCK_WEIGHTS) : pick(rng, ALLOWED_ISO));
+    const rem = remoteOf(rng, iso);
+    const host = pick(rng, HOSTS.slice(0, 5));
+    evBase(ev, rem);
+    ev.action = 'alert'; ev.cat = 'ids'; ev.engine = 'Suricata';
+    ev.signature = sig.sig; ev.sev = sig.sev;
+    const port = sig.port || (SERVICES[sig.svc] ? SERVICES[sig.svc].port : 80);
+    ev.svc = sig.svc; ev.port = port; ev.proto = sig.svc === 'dns' ? 'udp' : 'tcp';
+    ev.dir = sig.out ? 'out' : 'in';
+    if (sig.out) {
+      ev.src = host.ip; ev.srcName = host.name; ev.dst = nextIp(iso); ev.dstName = COUNTRIES[iso].name + ' ' + rem.city;
+    } else {
+      ev.src = nextIp(iso); ev.srcName = ''; ev.dst = HOME.ip; ev.dstName = 'WAN';
+    }
+    ev.rule = 'Suricata: ' + sig.sig;
+    ev.bytes = Math.floor(400 + rng() * 90000);
+    return ev;
+  }
+
+  function genOutbound(rng, ev) {
+    const iso = pickWeighted(rng, ALLOW_WEIGHTS);
+    const rem = remoteOf(rng, iso);
+    const s = svcOf(rng, SVC_W_OUT);
+    const host = pick(rng, HOSTS.slice(0, 5));
+    evBase(ev, rem);
+    ev.action = 'allow'; ev.cat = 'outbound'; ev.dir = 'out'; ev.engine = 'Firewall';
+    ev.src = host.ip; ev.srcName = host.name; ev.dst = nextIp(iso); ev.dstName = COUNTRIES[iso].name + ' ' + rem.city;
+    ev.svc = s.svc; ev.port = s.port; ev.proto = s.proto;
+    ev.rule = 'LAN allow · 기본 허용';
+    ev.bytes = Math.floor(4096 + rng() * 8000000);
+    return ev;
+  }
+
+  function genInbound(rng, ev) {
+    const iso = pickWeighted(rng, ALLOW_WEIGHTS);
+    const rem = remoteOf(rng, iso);
+    const s = svcOf(rng, SVC_W_IN);
+    const host = rng() < 0.8 ? HOSTS[3] : HOSTS[2];
+    evBase(ev, rem);
+    ev.action = 'allow'; ev.cat = 'inbound'; ev.dir = 'in'; ev.engine = 'Firewall';
+    ev.src = nextIp(iso); ev.srcName = '';
+    ev.dst = host.ip; ev.dstName = host.name + ' (' + host.ip + ')';
+    ev.svc = s.svc; ev.port = s.port; ev.proto = s.proto;
+    ev.rule = 'NAT 포트포워드 · ' + SERVICES[s.svc].name + ' → ' + host.name;
+    ev.bytes = Math.floor(10000 + rng() * 2000000);
+    return ev;
+  }
+
+  function genThreatPass(rng, ev) {
+    const iso = rng() < 0.6 ? pickWeighted(rng, BLOCK_WEIGHTS) : pick(rng, ALLOWED_ISO);
+    const rem = remoteOf(rng, iso);
+    const s = svcOf(rng, [['https', 40], ['http', 30], ['ssh', 20], ['other', 10]]);
+    const host = pick(rng, HOSTS.slice(0, 4));
+    evBase(ev, rem);
+    ev.action = 'threat'; ev.cat = 'threat'; ev.dir = rng() < 0.6 ? 'in' : 'out'; ev.engine = 'Threat';
+    if (ev.dir === 'out') { ev.src = host.ip; ev.srcName = host.name; ev.dst = nextIp(iso); ev.dstName = COUNTRIES[iso].name + ' ' + rem.city; }
+    else { ev.src = nextIp(iso); ev.srcName = ''; ev.dst = host.ip; ev.dstName = host.name + ' (' + host.ip + ')'; }
+    ev.svc = s.svc; ev.port = s.port; ev.proto = s.proto;
+    ev.rule = 'LAN allow — 위협 목록 일치 (검토 필요)';
+    ev.threatList = pick(rng, ['FireHOL level 1', 'Spamhaus DROP', 'AbuseIPDB 100%', 'IPsum level 3', 'ET compromised hosts']);
+    ev.bytes = Math.floor(2000 + rng() * 300000);
+    return ev;
+  }
+
+  function resetDemo() {
+    events.length = 0; seq = 0; rng = mulberry32(20261219); tickCount = 0;
+    Object.assign(counters, COUNTERS_INIT);
+    Object.keys(GEO_INIT).forEach((k) => { geoCounts[k] = GEO_INIT[k]; });
+    Object.keys(PROV_BASE).forEach((k) => { provCounts[k] = PROV_BASE[k]; });
+    Object.keys(sparks).forEach((k) => { sparks[k] = []; delta[k] = 0; });
+    ALL_ISO.forEach((iso) => { talkerSeries[iso] = []; });
+    seed();
+  }
+
+  function genEvent(rngLocal, ts) {
+    const ev = { id: 'e' + (++seq), ts: ts || Date.now() };
+    const r = rngLocal();
+    if (r < 0.46) return genGeoBlock(rngLocal, ev);
+    if (r < 0.62) return genDefaultDeny(rngLocal, ev);
+    if (r < 0.73) return genCrowdSec(rngLocal, ev);
+    if (r < 0.83) return genSuricata(rngLocal, ev);
+    if (r < 0.94) return genOutbound(rngLocal, ev);
+    if (r < 0.965) return genInbound(rngLocal, ev);
+    return genThreatPass(rngLocal, ev);
+  }
+
+  function noteEvent(ev) {
+    if (ev.live) return;
+    if (ev.cat === 'blocked') {
+      counters.blockedToday += 1;
+      delta.blocked = (delta.blocked || 0) + 1;
+      if (ev.engine === 'GeoIP' && geoCounts[ev.iso] != null) { geoCounts[ev.iso] += 1; counters.geoBlocked += 1; delta.geoBlocked = (delta.geoBlocked || 0) + 1; }
+      if (ev.engine === 'CrowdSec') { counters.crowdsec += 1; delta.crowdsec = (delta.crowdsec || 0) + 1; }
+    }
+    if (ev.cat === 'ids') { counters.suricata += 1; delta.suricata = (delta.suricata || 0) + 1; }
+    if (ev.cat === 'threat') { counters.threatIps += 1; delta.threatIps = (delta.threatIps || 0) + 1; }
+    if (ev.iso && talkerSeries[ev.iso]) {
+      const arr = talkerSeries[ev.iso];
+      arr.push(1);
+      if (arr.length > 24) arr.shift();
+    }
+  }
+
+  function pushEvent(ev) {
+    events.unshift(ev);
+    if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
+    noteEvent(ev);
+  }
+
+  // 초기 시드: 최근 16분 사이의 이벤트 72건
+  function seed() {
+    const now = Date.now();
+    const list = [];
+    for (let i = 0; i < 72; i++) {
+      const ts = now - Math.floor(i * 13000 + rng() * 9000);
+      list.push(genEvent(rng, ts));
+    }
+    list.sort((a, b) => b.ts - a.ts);
+    list.forEach((ev) => { events.push(ev); if (ev.iso && talkerSeries[ev.iso]) talkerSeries[ev.iso].push(1); });
+    // 스파크라인 초기 시드
+    Object.keys(sparks).forEach((k) => {
+      let v = counters[k];
+      const arr = [];
+      for (let i = 0; i < 16; i++) { v = Math.max(1, v - Math.floor(rng() * 12)); arr.unshift(v); }
+      sparks[k] = arr;
+    });
+    ALL_ISO.forEach((iso) => {
+      const arr = talkerSeries[iso];
+      while (arr.length < 12) arr.unshift(0);
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 4. 지도 투영 · SVG 초기화
+  // ─────────────────────────────────────────────────────────────────────────
+  const WORLD = window.FW_WORLD;
+  const KOREA = window.FW_KOREA;
+  const WSCALE = WORLD.vb[0] / 360;
+  const WLAT_TOP = 84;
+  function projW(lat, lon) { return [(lon + 180) * WSCALE, (WLAT_TOP - lat) * WSCALE]; }
+
+  const worldSvg = $('#worldMap');
+  const koreaSvg = $('#koreaMap');
+  const mapStage = $('#mapStage');
+  const mapPop = $('#mapPop');
+  let worldZoom, worldCountries, worldArcs, worldNodes, worldFire;
+  let koreaZoom, koreaProvs, koreaArcs, koreaNodes, koreaLabels, koreaFire;
+  let worldCountryEls = {};
+  let koreaProvEls = {};
+
+  function buildWorldMap() {
+    worldSvg.innerHTML = '';
+    worldZoom = svgEl('g', { id: 'worldZoom' }, worldSvg);
+    worldCountries = svgEl('g', { id: 'worldCountries', 'aria-hidden': 'true' }, worldZoom);
+    WORLD.countries.forEach((c) => {
+      const p = svgEl('path', { d: c.d, class: 'country', 'data-id': c.id }, worldCountries);
+      const iso = ID2ISO[c.id];
+      if (iso) { worldCountryEls[iso] = p; if (COUNTRIES[iso] && COUNTRIES[iso].blocked) p.classList.add('is-blocked'); }
+    });
+    worldArcs = svgEl('g', { id: 'worldArcs' }, worldZoom);
+    worldNodes = svgEl('g', { id: 'worldNodes' }, worldZoom);
+    // 방화벽(집) 마커
+    const hp = projW(HOME.lat, HOME.lon);
+    worldFire = svgEl('g', { class: 'firewall-marker' }, worldZoom);
+    svgEl('circle', { class: 'fw-ring', cx: hp[0], cy: hp[1], r: 6 }, worldFire);
+    svgEl('circle', { class: 'fw-core', cx: hp[0], cy: hp[1], r: 3.2 }, worldFire);
+    svgEl('circle', { cx: hp[0], cy: hp[1], r: 1.2, fill: '#04121c' }, worldFire);
+    const lab = svgEl('text', { x: hp[0] + 8, y: hp[1] + 4, class: 'svg-label' }, worldFire);
+    lab.textContent = '서울 · 우리 집 방화벽';
+  }
+
+  function buildKoreaMap() {
+    koreaSvg.innerHTML = '';
+    koreaZoom = svgEl('g', { id: 'koreaZoom' }, koreaSvg);
+    koreaProvs = svgEl('g', { id: 'koreaProvs' }, koreaZoom);
+    KOREA.provinces.forEach((p) => {
+      const path = svgEl('path', { d: p.d, class: 'prov', 'data-k': p.k, tabindex: '-1' }, koreaProvs);
+      koreaProvEls[p.k] = path;
+    });
+    koreaArcs = svgEl('g', { id: 'koreaArcs' }, koreaZoom);
+    koreaNodes = svgEl('g', { id: 'koreaNodes' }, koreaZoom);
+    // 라벨은 노드 위에 그린다
+    koreaLabels = svgEl('g', { id: 'koreaLabels', 'aria-hidden': 'true' }, koreaZoom);
+    KOREA.provinces.forEach((p) => {
+      const off = PROV_LABEL_OFFSET[p.k] || [0, 0];
+      const t = svgEl('text', { x: p.cx + off[0], y: p.cy + off[1], class: 'svg-label', 'text-anchor': 'middle' }, koreaLabels);
+      t.textContent = p.s;
+      if (['KR-11', 'KR-28', 'KR-50', 'KR-30', 'KR-29', 'KR-27', 'KR-31', 'KR-26'].indexOf(p.k) >= 0) t.classList.add('is-sm');
+    });
+    const seoul = KOREA.provinces.find((p) => p.k === 'KR-11');
+    koreaFire = svgEl('g', { class: 'firewall-marker' }, koreaZoom);
+    svgEl('circle', { class: 'fw-ring', cx: seoul.cx, cy: seoul.cy, r: 5 }, koreaFire);
+    svgEl('circle', { class: 'fw-core', cx: seoul.cx, cy: seoul.cy, r: 3 }, koreaFire);
+  }
+
+  function applyZoom() {
+    const k = state.zoom;
+    if (worldZoom) {
+      const cx = 500, cy = 197;
+      worldZoom.setAttribute('transform', k === 1 ? '' : 'translate(' + cx + ' ' + cy + ') scale(' + k + ') translate(' + (-cx) + ' ' + (-cy) + ')');
+    }
+    if (koreaZoom) {
+      const cx = 190, cy = 210;
+      koreaZoom.setAttribute('transform', k === 1 ? '' : 'translate(' + cx + ' ' + cy + ') scale(' + k + ') translate(' + (-cx) + ' ' + (-cy) + ')');
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 5. 필터
+  // ─────────────────────────────────────────────────────────────────────────
+  function matchesSearch(ev, q) {
+    if (!q) return true;
+    const hay = [ev.src, ev.dst, ev.srcName, ev.dstName, ev.iso, ev.countryName, ev.city, ev.asn, ev.org, ev.svc, ev.rule, ev.signature, ev.scenario, ev.scenarioLabel, ev.engine, ev.proto, ev.port]
+      .filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }
+
+  function getFilteredEvents() {
+    const q = state.search.trim().toLowerCase();
+    return events.filter((ev) => {
+      if (state.filter !== 'all' && ev.cat !== state.filter) return false;
+      if (state.service !== 'all' && ev.svc !== state.service) return false;
+      if (state.country !== 'all' && ev.iso !== state.country) return false;
+      if (q && !matchesSearch(ev, q)) return false;
+      return true;
+    });
+  }
+
+  function getFilteredLogs() {
+    const q = state.logSearch.trim().toLowerCase();
+    return events.filter((ev) => {
+      if (state.logAction === 'block' && ev.action !== 'block') return false;
+      if (state.logAction === 'allow' && ev.action !== 'allow') return false;
+      if (state.logAction === 'alert' && ev.cat !== 'ids') return false;
+      if (state.logAction === 'threat' && ev.cat !== 'threat') return false;
+      if (state.logEngine !== 'all' && ev.engine !== state.logEngine) return false;
+      if (q && !matchesSearch(ev, q)) return false;
+      return true;
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 6. KPI
+  // ─────────────────────────────────────────────────────────────────────────
+  const KPI_DEFS = [
+    { k: 'flows', label: '활성 흐름', ico: 'i-activity', accent: 'var(--cyan)', unit: 'flows', deltaGood: 'flat', note: '지난 2초 샘플' },
+    { k: 'blockedToday', label: '오늘 차단', ico: 'i-ban', accent: 'var(--red)', unit: '건', deltaGood: 'up-bad', note: 'GeoIP·기본거부·CrowdSec' },
+    { k: 'geoBlocked', label: 'GeoIP 차단', ico: 'i-globe', accent: 'var(--orange)', unit: '건', deltaGood: 'up-bad', note: '10개국 별칭' },
+    { k: 'suricata', label: 'Suricata 경보', ico: 'i-alert', accent: 'var(--amber)', unit: '건', deltaGood: 'up-bad', note: '24시간 · ET Open' },
+    { k: 'crowdsec', label: 'CrowdSec 활성 차단', ico: 'i-shield', accent: 'var(--violet)', unit: 'IP', deltaGood: 'up-bad', note: 'LAPI 결정 기준' },
+    { k: 'threatIps', label: '추적 위협 IP', ico: 'i-radar', accent: 'var(--crimson)', unit: 'IP', deltaGood: 'up-bad', note: '위협 목록·감시 목록' }
+  ];
+
+  function sparkSvg(arr, accent) {
+    const w = 76, h = 22, n = arr.length;
+    if (n < 2) return '';
+    const min = Math.min.apply(null, arr), max = Math.max.apply(null, arr);
+    const span = (max - min) || 1;
+    const pts = arr.map((v, i) => (i * (w - 2) / (n - 1) + 1).toFixed(1) + ',' + (h - 2 - ((v - min) / span) * (h - 4)).toFixed(1)).join(' ');
+    return '<svg class="kpi-spark" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true" style="color:' + accent + '"><polyline points="' + pts + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+
+  function renderKpis() {
+    const grid = $('#kpiGrid');
+    grid.innerHTML = KPI_DEFS.map((d) => {
+      const val = counters[d.k];
+      const dv = delta[d.k] || 0;
+      const dvCls = dv === 0 ? 'flat' : (d.deltaGood === 'up-bad' ? (dv > 0 ? 'up' : 'down') : 'flat');
+      const dvText = dv === 0 ? '변동 없음' : (dv > 0 ? '+' : '−') + fmtInt(Math.abs(dv)) + ' · 1분';
+      return '<article class="kpi" style="--kpi-accent:' + d.accent + '">' +
+        '<div class="kpi-label"><span>' + d.label + '</span><span class="kpi-ico" aria-hidden="true"><svg><use href="#' + d.ico + '"/></svg></span></div>' +
+        '<div class="kpi-value">' + fmtInt(val) + '</div>' +
+        '<div class="kpi-foot"><span class="kpi-delta ' + dvCls + '">' + dvText + '</span>' + sparkSvg(sparks[d.k], d.accent) + '</div>' +
+        '</article>';
+    }).join('');
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 7. 세계 지도 렌더
+  // ─────────────────────────────────────────────────────────────────────────
+  function arcPath(hx, hy, rx, ry) {
+    const mx = (hx + rx) / 2, my = (hy + ry) / 2;
+    const dx = rx - hx, dy = ry - hy;
+    const len = Math.hypot(dx, dy) || 1;
+    let nx = -dy / len, ny = dx / len;
+    if (ny > 0) { nx = -nx; ny = -ny; }
+    const bulge = Math.min(90, len * 0.26);
+    const cx = mx + nx * bulge, cy = my + ny * bulge;
+    return 'M' + hx.toFixed(1) + ' ' + hy.toFixed(1) + 'Q' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ' ' + rx.toFixed(1) + ' ' + ry.toFixed(1);
+  }
+
+  const MAP_CAP = 46;
+  const PRIORITY = { threat: 0, ids: 1, blocked: 2, inbound: 3, outbound: 4 };
+
+  function renderWorldMap() {
+    const filtered = getFilteredEvents();
+    const sorted = filtered.slice().sort((a, b) => (PRIORITY[a.cat] - PRIORITY[b.cat]) || (b.ts - a.ts));
+    const onMap = sorted.filter((e) => typeof e.lat === 'number' && typeof e.lon === 'number').slice(0, MAP_CAP);
+
+    worldArcs.innerHTML = '';
+    worldNodes.innerHTML = '';
+    // 국가 하이라이트 초기화
+    Object.keys(worldCountryEls).forEach((iso) => {
+      const el = worldCountryEls[iso];
+      el.classList.remove('is-attacker', 'is-allowed', 'is-selected');
+    });
+    const isoCount = {};
+    filtered.forEach((ev) => { isoCount[ev.iso] = (isoCount[ev.iso] || 0) + 1; });
+    Object.keys(isoCount).forEach((iso) => {
+      const el = worldCountryEls[iso];
+      if (!el) return;
+      el.classList.add(COUNTRIES[iso] && COUNTRIES[iso].blocked ? 'is-attacker' : 'is-allowed');
+    });
+    if (state.country !== 'all' && worldCountryEls[state.country]) worldCountryEls[state.country].classList.add('is-selected');
+
+    const [hx, hy] = projW(HOME.lat, HOME.lon);
+    onMap.forEach((ev) => {
+      const [rx, ry] = projW(ev.lat, ev.lon);
+      const cls = ev.cat === 'outbound' ? 'arc-out' : ev.cat === 'inbound' ? 'arc-in' : ev.cat === 'blocked' ? 'arc-block' : ev.cat === 'threat' ? 'arc-threat' : 'arc-ids';
+      const anim = ev.cat === 'outbound' || ev.cat === 'inbound' ? 'arc-flow' : 'arc-pulse';
+      const sel = state.selectedId === ev.id ? ' is-hover' : '';
+      const path = svgEl('path', {
+        d: arcPath(hx, hy, rx, ry),
+        class: 'arc ' + cls + ' ' + anim + sel,
+        'data-eid': ev.id,
+        'stroke-width': ev.cat === 'threat' || ev.cat === 'ids' ? 1.8 : 1.3
+      }, worldArcs);
+      svgEl('title', {}, path).textContent = ev.src + ' → ' + (ev.city || '');
+      // 노드
+      const g = svgEl('g', { class: 'node node-' + ev.cat + (state.selectedId === ev.id ? ' is-selected' : ''), 'data-eid': ev.id, tabindex: '0', role: 'img', 'aria-label': ev.src + ' ' + ev.countryName + ' ' + ev.city }, worldNodes);
+      svgEl('circle', { class: 'halo', cx: rx, cy: ry, r: 3.4 }, g);
+      svgEl('circle', { class: 'core', cx: rx, cy: ry, r: ev.cat === 'ids' || ev.cat === 'threat' ? 3 : 2.4 }, g);
+    });
+
+    // map-foot
+    const blockedSrc = new Set(); let nBlocked = 0, nThreat = 0, nIds = 0, nOut = 0, nIn = 0;
+    filtered.forEach((ev) => {
+      if (ev.cat === 'blocked') { nBlocked++; blockedSrc.add(ev.src); }
+      else if (ev.cat === 'threat') nThreat++;
+      else if (ev.cat === 'ids') nIds++;
+      else if (ev.cat === 'outbound') nOut++;
+      else if (ev.cat === 'inbound') nIn++;
+    });
+    $('#mapFoot').innerHTML = '활성 흐름 <b>' + fmtInt(counters.flows) + '</b> · 차단 소스 <b>' + blockedSrc.size + '</b> · 위협 통과 <b>' + nThreat + '</b> · IDS 흐름 <b>' + nIds + '</b>';
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 8. 대한민국 지도 렌더
+  // ─────────────────────────────────────────────────────────────────────────
+  function renderKoreaMap() {
+    const maxCount = Math.max.apply(null, Object.values(provCounts));
+    const total = Object.values(provCounts).reduce((a, b) => a + b, 0);
+    let topK = 'KR-41', topV = 0;
+    KOREA.provinces.forEach((p) => {
+      const el = koreaProvEls[p.k];
+      const c = provCounts[p.k] || 0;
+      if (c > topV) { topV = c; topK = p.k; }
+      const t = c / maxCount;
+      el.style.fill = 'rgba(255, 107, 134, ' + (0.10 + t * 0.58).toFixed(2) + ')';
+      el.classList.toggle('is-selected', state.selectedProvince === p.k);
+    });
+    koreaArcs.innerHTML = '';
+    koreaNodes.innerHTML = '';
+    const seoul = KOREA.provinces.find((p) => p.k === 'KR-11');
+    KOREA.provinces.forEach((p) => {
+      const c = provCounts[p.k] || 0;
+      if (p.k !== 'KR-11' && c > 0) {
+        const d = arcPath(seoul.cx, seoul.cy, p.cx, p.cy);
+        svgEl('path', { d: d, class: 'arc arc-block arc-pulse', 'stroke-width': Math.max(1, Math.min(3, c / 12)), 'data-k': p.k, 'opacity': 0.85 }, koreaArcs);
+      }
+      const r = 4 + Math.sqrt(c) * 0.9;
+      const g = svgEl('g', { class: 'kr-node' + (state.selectedProvince === p.k ? ' is-selected' : ''), 'data-k': p.k, tabindex: '0', role: 'img', 'aria-label': p.n + ' 탐지 ' + c + '건' }, koreaNodes);
+      svgEl('circle', { cx: p.cx, cy: p.cy, r: r }, g);
+    });
+    koreaFire.parentNode.appendChild(koreaFire); // 마커를 맨 위로
+    const topName = (KOREA.provinces.find((p) => p.k === topK) || {}).s || topK;
+    $('#mapFoot').innerHTML = '국내 출발 탐지 <b>' + fmtInt(total) + '</b>건 · 최다 <b>' + topName + '</b> ' + topV + '건 · 시도 <b>17</b>개 · 방화벽 서울';
+  }
+
+  function switchView(view) {
+    state.view = view;
+    mapStage.classList.toggle('is-korea', view === 'korea');
+    // SVGElement 에는 hidden 프로퍼티가 없어 속성으로 직접 전환한다
+    if (view === 'world') { worldSvg.removeAttribute('hidden'); koreaSvg.setAttribute('hidden', ''); }
+    else { worldSvg.setAttribute('hidden', ''); koreaSvg.removeAttribute('hidden'); }
+    $('#viewWorld').setAttribute('aria-pressed', view === 'world' ? 'true' : 'false');
+    $('#viewKorea').setAttribute('aria-pressed', view === 'korea' ? 'true' : 'false');
+    $('#mapLegend').innerHTML = view === 'korea'
+      ? '<span><i class="lg-block"></i>시도별 국내 탐지</span><span><i class="lg-out"></i>방화벽(서울)로 향하는 차단</span>'
+      : '<span><i class="lg-out"></i>아웃바운드 허용</span><span><i class="lg-in"></i>인바운드 허용</span><span><i class="lg-block"></i>차단</span><span><i class="lg-threat"></i>위협 통과</span><span><i class="lg-ids"></i>IDS 경보</span>';
+    if (view === 'korea') {
+      state.zoom = 1; applyZoom();
+      renderKoreaMap();
+      renderDetail();
+    } else {
+      state.selectedProvince = null;
+      renderWorldMap();
+      renderDetail();
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 9. 상세 패널 · Top talkers · 최근 이벤트
+  // ─────────────────────────────────────────────────────────────────────────
+  function svcLabel(ev) {
+    const s = SERVICES[ev.svc] || SERVICES.other;
+    return (s.name === '기타' ? 'TCP ' + ev.port : s.name + ' ' + ev.port) + '/' + ev.proto;
+  }
+  function banLabel(min) {
+    if (min >= 1440) return Math.round(min / 1440) + '일';
+    if (min >= 60) return Math.round(min / 60) + '시간';
+    return min + '분';
+  }
+
+  function verdictOf(ev) {
+    if (ev.action === 'block') return { cls: 'is-block', text: '차단됨' };
+    if (ev.cat === 'threat') return { cls: 'is-threat', text: '허용됨 · 위협 통과' };
+    if (ev.cat === 'ids') return { cls: 'is-ids', text: 'IDS 경보' };
+    if (ev.cat === 'inbound') return { cls: 'is-allow', text: '허용됨 · 인바운드' };
+    return { cls: 'is-allow', text: '허용됨 · 아웃바운드' };
+  }
+
+  function plainSentence(ev) {
+    const cn = ev.countryName || '알 수 없음';
+    if (ev.cat === 'blocked' && ev.engine === 'GeoIP') {
+      return ev.src + ' (' + ev.org + ', ' + cn + ' ' + ev.city + ')이(가) ' + svcLabel(ev) + '로 접속을 시도해 GeoIP 차단 규칙으로 막혔습니다.';
+    }
+    if (ev.cat === 'blocked' && ev.engine === 'CrowdSec') {
+      return ev.src + ' (' + cn + ' ' + ev.city + ')가 CrowdSec에서 “' + (ev.scenarioLabel || ev.scenario) + '” 시나리오(' + ev.scenario + ')로 ' + banLabel(ev.banMin) + ' 동안 차단됐습니다 — 출처: ' + ev.origin + '.';
+    }
+    if (ev.cat === 'blocked') {
+      return ev.src + ' (' + ev.org + ', ' + cn + ' ' + ev.city + ')가 ' + svcLabel(ev) + ' 포트를 두드렸고, WAN 기본 거부 규칙이 차단했습니다.';
+    }
+    if (ev.cat === 'ids') {
+      return 'Suricata가 ' + ev.src + ' (' + cn + ' ' + ev.city + ')에 대해 “' + ev.signature + '” 경보를 냈습니다 (심각도 ' + ev.sev + '). 대상은 ' + ev.dstName + ' ' + ev.port + '/' + ev.proto + '.';
+    }
+    if (ev.cat === 'threat') {
+      return ev.src + ' (' + ev.org + ', ' + cn + ')는 위협 목록(' + ev.threatList + ')에 있지만 ' + svcLabel(ev) + ' 연결이 허용 규칙으로 통과했습니다 — 검토가 필요합니다.';
+    }
+    if (ev.cat === 'inbound') {
+      return ev.src + ' (' + ev.org + ', ' + cn + ' ' + ev.city + ')가 ' + ev.dstName + '의 ' + svcLabel(ev) + '로 들어와 허용됐습니다 — 포트 포워드 규칙.';
+    }
+    return (ev.srcName || ev.src) + ' (' + ev.src + ')가 ' + ev.org + ' (' + cn + ' ' + ev.city + ')의 ' + svcLabel(ev) + '로 연결했습니다 — 허용.';
+  }
+
+  function dvRows(ev) {
+    const rows = [
+      ['출발지', ev.src + (ev.srcName ? ' · ' + ev.srcName : '')],
+      ['원격지', ev.org + ' · ' + ev.countryName + ' ' + ev.city],
+      ['ASN', ev.asn],
+      ['대상', ev.dstName + (ev.dst && ev.dstName.indexOf(ev.dst) < 0 ? ' · ' + ev.dst : '')],
+      ['서비스', svcLabel(ev)],
+      ['규칙', ev.rule],
+      ['엔진', ev.engine],
+      ['시각', fmtDateTime(ev.ts)],
+      ['전송량', fmtBytes(ev.bytes)]
+    ];
+    return rows.map((r) => '<div><dt>' + r[0] + '</dt><dd>' + escapeHtml(r[1]) + '</dd></div>').join('');
+  }
+
+  function renderDetail() {
+    const body = $('#detailBody');
+    if (state.view === 'korea' && state.selectedProvince) {
+      const p = KOREA.provinces.find((x) => x.k === state.selectedProvince);
+      const c = provCounts[state.selectedProvince] || 0;
+      const topSvc = pick(mulberry32(state.selectedProvince.charCodeAt(4) * 7 + 3), ['SSH 22/tcp', 'HTTP 80/tcp', 'HTTPS 443/tcp', 'RDP 3389/tcp']);
+      body.innerHTML = '<span class="verdict is-block">국내 출발 탐지</span>' +
+        '<p class="plain-sentence">' + p.n + '에서 출발한 탐지·차단이 ' + c + '건 기록됐습니다. 가장 많은 서비스는 ' + topSvc + '입니다.</p>' +
+        '<dl class="kv"><div><dt>시도</dt><dd>' + p.n + ' (' + p.k + ')</dd></div><div><dt>탐지 건수</dt><dd>' + c + '건</dd></div><div><dt>주요 서비스</dt><dd>' + topSvc + '</dd></div><div><dt>차단 규칙</dt><dd>Default deny / CrowdSec</dd></div></dl>' +
+        '<p class="demo-note">데모 모드 · 시도 경계: Natural Earth (public domain)</p>';
+      return;
+    }
+    if (state.view === 'korea') {
+      body.innerHTML = '<span class="verdict is-none">시도 선택</span><p class="plain-sentence">대한민국 지도에서 시도를 클릭하면 그 지역의 탐지 현황을 보여줍니다.</p>';
+      return;
+    }
+    const ev = events.find((e) => e.id === state.selectedId);
+    if (!ev) {
+      body.innerHTML = '<span class="verdict is-none">선택 없음</span><p class="plain-sentence">지도 위의 점이나 선을 클릭하면 여기에 쉬운 말 설명이 표시됩니다.</p>';
+      return;
+    }
+    const v = verdictOf(ev);
+    body.innerHTML = '<span class="verdict ' + v.cls + '">' + v.text + '</span>' +
+      '<p class="plain-sentence">' + escapeHtml(plainSentence(ev)) + '</p>' +
+      '<dl class="kv">' + dvRows(ev) + '</dl>' +
+      '<p class="demo-note">' + (ev.live ? '실서버(브리지)에서 읽어온 로그입니다.' : '데모 모드 · 실제 차단·해제 동작은 실행되지 않습니다.') + '</p>';
+  }
+
+  function selectEvent(id) {
+    state.selectedId = (state.selectedId === id) ? null : id;
+    if (state.selectedId) state.selectedProvince = null;
+    renderWorldMap();
+    renderDetail();
+    if (state.selectedId) {
+      const ev = events.find((e) => e.id === id);
+      if (ev && state.view === 'world' && window.matchMedia('(max-width: 1180px)').matches) {
+        $('#detailCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+    renderMiniEvents();
+    renderSuricataFeed();
+    renderCrowdSecFeed();
+  }
+
+  function renderTalkers() {
+    const counts = {};
+    getFilteredEvents().forEach((ev) => { const k = ev.iso || 'ZZ'; counts[k] = (counts[k] || 0) + 1; });
+    const ranked = Object.keys(counts).map((iso) => ({ iso: iso, n: counts[iso] })).sort((a, b) => b.n - a.n).slice(0, 6);
+    const host = $('#talkerList');
+    if (!ranked.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 국가가 없습니다.</p>'; return; }
+    host.innerHTML = ranked.map((r) => {
+      const c = COUNTRIES[r.iso] || { flag: '🏳️', name: '실서버 로그', blocked: false };
+      const arr = (talkerSeries[r.iso] || []).slice(-12);
+      const pts = arr.length ? arr.map((v, i) => (i * 60 / Math.max(1, arr.length - 1) + 1).toFixed(1) + ',' + (18 - v * 12).toFixed(1)).join(' ') : '1,18 61,18';
+      return '<button class="talker" type="button" data-iso="' + r.iso + '" aria-pressed="' + (state.country === r.iso) + '">' +
+        '<span class="flag" aria-hidden="true">' + c.flag + '</span>' +
+        '<span><span class="t-name">' + c.name + '</span><span class="t-meta">' + r.iso + (c.blocked ? ' · GeoIP 차단' : ' · 허용 국가') + '</span></span>' +
+        '<svg viewBox="0 0 62 20" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + (c.blocked ? '#ff8a9e' : '#6ee7a0') + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<span class="t-count">' + r.n + '</span></button>';
+    }).join('');
+  }
+
+  function renderMiniEvents() {
+    const list = getFilteredEvents().slice(0, 5);
+    const host = $('#miniEvents');
+    if (!list.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 이벤트가 없습니다.</p>'; return; }
+    host.innerHTML = list.map((ev) => {
+      const color = ev.cat === 'outbound' ? 'var(--green)' : ev.cat === 'inbound' ? 'var(--orange)' : ev.cat === 'threat' ? 'var(--crimson)' : ev.cat === 'ids' ? 'var(--amber)' : 'var(--red)';
+      const summary = ev.cat === 'ids' ? (ev.signature || 'IDS') : (ev.src + ' · ' + ev.countryName + ' · ' + svcLabel(ev));
+      return '<button class="mini-event" type="button" data-eid="' + ev.id + '">' +
+        '<span class="me-dot" style="background:' + color + '" aria-hidden="true"></span>' +
+        '<span class="me-text">' + escapeHtml(summary) + '</span>' +
+        '<span class="me-time">' + fmtTime(ev.ts) + '</span></button>';
+    }).join('');
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 10. Suricata · CrowdSec 피드
+  // ─────────────────────────────────────────────────────────────────────────
+  function renderSuricataFeed() {
+    const ids = events.filter((e) => e.cat === 'ids');
+    const high = ids.filter((e) => e.sev <= 2).length;
+    const uniq = new Set(ids.map((e) => e.signature)).size;
+    $('#suricataStats').innerHTML =
+      '<span class="stat-chip">24시간 경보 <b>' + fmtInt(counters.suricata) + '</b></span>' +
+      '<span class="stat-chip">고위험(1~2) <b>' + high + '</b></span>' +
+      '<span class="stat-chip">고유 시그니처 <b>' + Math.max(uniq, 6) + '</b></span>';
+    const feed = ids.slice(0, 6);
+    $('#suricataFeed').innerHTML = feed.map((ev) => {
+      const sevCls = ev.sev === 1 ? 'sev-1' : ev.sev === 2 ? 'sev-2' : 'sev-3';
+      const sevTxt = ev.sev === 1 ? '심각 1' : ev.sev === 2 ? '주의 2' : '정보 3';
+      return '<button class="feed-row" type="button" data-eid="' + ev.id + '">' +
+        '<span class="feed-main"><span class="feed-title"><span class="sev ' + sevCls + '">' + sevTxt + '</span>' + escapeHtml(ev.signature) + '</span>' +
+        '<span class="feed-meta">' + fmtTime(ev.ts) + ' · ' + ev.src + ' (' + ev.countryName + ' ' + ev.city + ') → ' + ev.dstName + ' · ' + ev.port + '/' + ev.proto + '</span></span>' +
+        '<span class="feed-side">' + ev.engine + '</span></button>';
+    }).join('') || '<p class="card-sub">아직 경보가 없습니다.</p>';
+  }
+
+  function renderCrowdSecFeed() {
+    const bans = events.filter((e) => e.engine === 'CrowdSec');
+    const local = bans.filter((e) => e.origin === '로컬 탐지').length;
+    const comm = bans.filter((e) => e.origin === '커뮤니티 블록리스트').length;
+    $('#crowdsecStats').innerHTML =
+      '<span class="stat-chip">활성 차단 <b>' + fmtInt(counters.crowdsec) + '</b></span>' +
+      '<span class="stat-chip">로컬 탐지 <b>' + local + '</b></span>' +
+      '<span class="stat-chip">커뮤니티 <b>' + comm + '</b></span>';
+    const feed = bans.slice(0, 6);
+    $('#crowdsecFeed').innerHTML = feed.map((ev) => {
+      return '<button class="feed-row" type="button" data-eid="' + ev.id + '">' +
+        '<span class="feed-main"><span class="feed-title"><span class="tag tag-cyan">' + ev.scenario + '</span>' + ev.src + '</span>' +
+        '<span class="feed-meta">' + ev.origin + ' · ' + ev.countryName + ' ' + ev.city + ' · ' + svcLabel(ev) + ' · 차단 기간 ' + banLabel(ev.banMin) + '</span></span>' +
+        '<span class="feed-side">차단 중</span></button>';
+    }).join('') || '<p class="card-sub">활성 차단이 없습니다.</p>';
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 11. GeoIP 목록
+  // ─────────────────────────────────────────────────────────────────────────
+  function renderGeo() {
+    const total = Object.values(geoCounts).reduce((a, b) => a + b, 0);
+    const rows = Object.keys(geoCounts).map((iso) => ({ iso: iso, n: geoCounts[iso] })).sort((a, b) => b.n - a.n);
+    const max = rows[0].n || 1;
+    $('#geoSummary').textContent = '별칭 ' + rows.length + '개국 · 누적 ' + fmtInt(total) + '건';
+    $('#geoList').innerHTML = rows.map((r) => {
+      const c = COUNTRIES[r.iso];
+      const share = total ? (r.n / total * 100).toFixed(1) : '0.0';
+      return '<button class="geo-row" type="button" data-iso="' + r.iso + '" aria-pressed="' + (state.country === r.iso) + '">' +
+        '<span class="flag" aria-hidden="true">' + c.flag + '</span>' +
+        '<span class="g-name">' + c.name + '<small>' + r.iso + ' · FWMAP_GeoIP_' + r.iso + '</small></span>' +
+        '<span class="geo-bar" aria-hidden="true"><i style="width:' + Math.max(3, Math.round(r.n / max * 100)) + '%"></i></span>' +
+        '<span class="g-count">' + fmtInt(r.n) + '</span>' +
+        '<span class="g-share">' + share + '%</span></button>';
+    }).join('');
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 12. 로그 테이블
+  // ─────────────────────────────────────────────────────────────────────────
+  function actionPill(ev) {
+    if (ev.cat === 'threat') return '<span class="pill pill-threat">위협 통과</span>';
+    if (ev.cat === 'ids') return '<span class="pill pill-alert">경보</span>';
+    if (ev.action === 'block') return '<span class="pill pill-block">차단</span>';
+    return '<span class="pill pill-allow">허용</span>';
+  }
+
+  function renderLogs() {
+    const filtered = getFilteredLogs();
+    const shown = filtered.slice(0, state.logLimit);
+    const tbody = $('#logTableBody');
+    tbody.innerHTML = shown.map((ev) => {
+      const c = COUNTRIES[ev.iso];
+      const flag = c ? c.flag : '🏳️';
+      const cname = c ? c.name : '—';
+      return '<tr data-eid="' + ev.id + '"' + (ev.fresh ? ' class="is-new"' : '') + '>' +
+        '<td class="c-time">' + fmtTime(ev.ts) + '</td>' +
+        '<td>' + actionPill(ev) + '</td>' +
+        '<td class="c-ip">' + escapeHtml(ev.src) + '</td>' +
+        '<td class="c-country">' + flag + ' ' + cname + '</td>' +
+        '<td>' + escapeHtml(ev.dstName || ev.dst) + '</td>' +
+        '<td>' + escapeHtml(svcLabel(ev)) + '</td>' +
+        '<td>' + ev.engine + '</td>' +
+        '<td class="c-rule"><span title="' + escapeHtml(ev.rule) + '">' + escapeHtml(ev.rule) + '</span></td></tr>';
+    }).join('');
+    shown.forEach((ev) => { ev.fresh = false; });
+    $('#logCount').textContent = '표시 중 ' + Math.min(shown.length, filtered.length) + '건 / 전체 ' + filtered.length + '건';
+    $('#logMore').hidden = filtered.length <= state.logLimit;
+  }
+
+  function exportCsv() {
+    const rows = getFilteredLogs();
+    const head = ['시각(KST)', '동작', '출발지', '국가', '대상', '서비스', '엔진', '규칙'];
+    const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const lines = [head.map(esc).join(',')];
+    rows.forEach((ev) => {
+      const c = COUNTRIES[ev.iso];
+      lines.push([fmtDateTime(ev.ts), actionPill(ev).replace(/<[^>]+>/g, ''), ev.src, c ? c.name : '', ev.dstName || ev.dst, svcLabel(ev), ev.engine, ev.rule].map(esc).join(','));
+    });
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'firewall-map-plus-logs.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 13. 툴팁
+  // ─────────────────────────────────────────────────────────────────────────
+  function showPop(ev, x, y) {
+    const v = verdictOf(ev);
+    mapPop.innerHTML = '<strong>' + escapeHtml(v.text) + '</strong><br>' + escapeHtml(ev.src) + '<br>' + escapeHtml((ev.countryName || '') + ' ' + (ev.city || '')) + ' · ' + escapeHtml(svcLabel(ev));
+    mapPop.hidden = false;
+    const rect = mapStage.getBoundingClientRect();
+    const left = Math.min(Math.max(8, x - rect.left + 14), rect.width - 250);
+    const top = Math.min(Math.max(8, y - rect.top + 14), rect.height - 70);
+    mapPop.style.left = left + 'px';
+    mapPop.style.top = top + 'px';
+  }
+  function hidePop() { mapPop.hidden = true; }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 14. 이벤트 바인딩
+  // ─────────────────────────────────────────────────────────────────────────
+  function setFilter(f) {
+    state.filter = f;
+    $$('#filterChips .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.filter === f ? 'true' : 'false'));
+    refreshAll();
+  }
+  function setCountry(iso) {
+    state.country = (state.country === iso && iso !== 'all') ? 'all' : iso;
+    $('#countryFilter').value = state.country;
+    refreshAll();
+  }
+  function refreshAll() {
+    renderWorldMap();
+    if (state.view === 'korea') renderKoreaMap();
+    renderTalkers();
+    renderMiniEvents();
+    renderSuricataFeed();
+    renderCrowdSecFeed();
+    renderLogs();
+    renderDetail();
+  }
+
+  function bindEvents() {
+    // 필터 칩
+    $('#filterChips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-filter]');
+      if (b) setFilter(b.dataset.filter);
+    });
+    $('#serviceFilter').addEventListener('change', (e) => { state.service = e.target.value; refreshAll(); });
+    $('#countryFilter').addEventListener('change', (e) => { state.country = e.target.value; refreshAll(); });
+
+    let searchTimer = null;
+    $('#mapSearch').addEventListener('input', (e) => {
+      clearTimeout(searchTimer);
+      const v = e.target.value;
+      searchTimer = setTimeout(() => { state.search = v; refreshAll(); }, 160);
+    });
+    let logTimer = null;
+    $('#logSearch').addEventListener('input', (e) => {
+      clearTimeout(logTimer);
+      const v = e.target.value;
+      logTimer = setTimeout(() => { state.logSearch = v; state.logLimit = 30; renderLogs(); }, 160);
+    });
+    $('#logActionChips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-logaction]');
+      if (!b) return;
+      state.logAction = b.dataset.logaction; state.logLimit = 30;
+      $$('#logActionChips .chip').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      renderLogs();
+    });
+    $('#logEngine').addEventListener('change', (e) => { state.logEngine = e.target.value; state.logLimit = 30; renderLogs(); });
+    $('#logMore').addEventListener('click', () => { state.logLimit += 30; renderLogs(); });
+    $('#logCsv').addEventListener('click', exportCsv);
+
+    // 지도 상호작용 (이벤트 위임)
+    mapStage.addEventListener('mouseover', (e) => {
+      const t = e.target.closest('[data-eid]');
+      if (!t) return;
+      const ev = events.find((x) => x.id === t.dataset.eid);
+      if (ev) showPop(ev, e.clientX, e.clientY);
+    });
+    mapStage.addEventListener('mousemove', (e) => {
+      if (mapPop.hidden) return;
+      const rect = mapStage.getBoundingClientRect();
+      mapPop.style.left = Math.min(Math.max(8, e.clientX - rect.left + 14), rect.width - 250) + 'px';
+      mapPop.style.top = Math.min(Math.max(8, e.clientY - rect.top + 14), rect.height - 70) + 'px';
+    });
+    mapStage.addEventListener('mouseout', (e) => {
+      const t = e.target.closest('[data-eid]');
+      if (t) hidePop();
+    });
+    mapStage.addEventListener('click', (e) => {
+      if (e.target.closest('.map-btn')) return;
+      const kEl = e.target.closest('[data-k]');
+      if (state.view === 'korea' && kEl) {
+        const k = kEl.getAttribute('data-k');
+        state.selectedProvince = (state.selectedProvince === k) ? null : k;
+        renderKoreaMap(); renderDetail();
+        return;
+      }
+      const t = e.target.closest('[data-eid]');
+      if (t) { hidePop(); selectEvent(t.dataset.eid); }
+    });
+
+    // 지도 뷰 전환
+    $('#viewWorld').addEventListener('click', () => switchView('world'));
+    $('#viewKorea').addEventListener('click', () => switchView('korea'));
+
+    // 일시정지
+    $('#pauseBtn').addEventListener('click', () => {
+      state.paused = !state.paused;
+      $('#pauseBtn').setAttribute('aria-pressed', String(state.paused));
+      $('#pauseLabel').textContent = state.paused ? '다시 시작' : '일시정지';
+      $('#pauseBtn').querySelector('use').setAttribute('href', state.paused ? '#i-play' : '#i-pause');
+      updateLivePills();
+    });
+
+    // 확대/축소
+    $('#zoomIn').addEventListener('click', () => { state.zoom = Math.min(2.5, +(state.zoom + 0.25).toFixed(2)); applyZoom(); });
+    $('#zoomOut').addEventListener('click', () => { state.zoom = Math.max(1, +(state.zoom - 0.25).toFixed(2)); applyZoom(); });
+    $('#zoomReset').addEventListener('click', () => { state.zoom = 1; applyZoom(); });
+
+    // 위임 클릭: talkers / mini events / feeds / geo rows / log rows
+    document.addEventListener('click', (e) => {
+      const talker = e.target.closest('.talker');
+      if (talker) { setCountry(talker.dataset.iso); return; }
+      const geo = e.target.closest('.geo-row');
+      if (geo) {
+        setCountry(geo.dataset.iso);
+        if (state.view !== 'world') switchView('world');
+        return;
+      }
+      const feed = e.target.closest('.feed-row, .mini-event');
+      if (feed && feed.dataset.eid) {
+        if (state.view !== 'world') switchView('world');
+        selectEvent(feed.dataset.eid);
+        return;
+      }
+      const tr = e.target.closest('.log-table tbody tr');
+      if (tr && tr.dataset.eid) {
+        if (state.view !== 'world') switchView('world');
+        selectEvent(tr.dataset.eid);
+        $('#map').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+
+    // 키보드: SVG 노드에서 Enter
+    mapStage.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const t = e.target.closest && e.target.closest('[data-eid]');
+      if (t) { e.preventDefault(); selectEvent(t.dataset.eid); }
+    });
+  }
+
+  function updateLivePills() {
+    const pill = $('#livePill'); const text = $('#livePillText');
+    const logPill = $('#logLivePill'); const logText = $('#logLiveText');
+    if (state.liveMode) {
+      pill.className = 'live-pill' + (state.paused ? ' is-paused' : '');
+      text.textContent = state.paused ? 'LIVE · 일시정지' : 'LIVE · 실서버';
+      logPill.className = 'live-pill' + (state.paused ? ' is-paused' : '');
+      logText.textContent = state.paused ? 'LIVE · 일시정지' : 'LIVE · 2초 갱신';
+    } else {
+      pill.className = 'live-pill is-demo' + (state.paused ? ' is-paused' : '');
+      text.textContent = state.paused ? 'DEMO · 일시정지' : 'DEMO · 2s';
+      logPill.className = 'live-pill is-demo' + (state.paused ? ' is-paused' : '');
+      logText.textContent = state.paused ? 'DEMO · 일시정지' : 'DEMO · 자동 갱신';
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 15. 시뮬레이션 틱
+  // ─────────────────────────────────────────────────────────────────────────
+  function tick() {
+    if (state.paused || state.liveMode) return;
+    tickCount++;
+    const n = rng() < 0.35 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const ev = genEvent(rng, Date.now());
+      ev.fresh = true;
+      pushEvent(ev);
+    }
+    // 흐름 수치·스파크라인 갱신
+    counters.flows = Math.max(60, Math.min(400, counters.flows + Math.round((rng() - 0.48) * 14)));
+    KPI_DEFS.forEach((d) => {
+      const arr = sparks[d.k];
+      arr.push(counters[d.k]);
+      if (arr.length > 16) arr.shift();
+    });
+    // 델타(1분 누적) 계산 → 분마다 리셋
+    if (tickCount % 30 === 0) Object.keys(delta).forEach((k) => { delta[k] = 0; });
+    delta.flows = counters.flows - (sparks.flows.length > 5 ? sparks.flows[sparks.flows.length - 6] : counters.flows);
+
+    // 국내 시도 통계 소폭 증가
+    if (rng() < 0.3) {
+      const keys = Object.keys(provCounts);
+      const k = keys[Math.floor(rng() * keys.length)];
+      if (provCounts[k] < 60) provCounts[k] += 1;
+    }
+    $('#hpSync').textContent = fmtTime(Date.now());
+    renderKpis();
+    renderWorldMap();
+    if (state.view === 'korea') renderKoreaMap();
+    renderTalkers();
+    renderMiniEvents();
+    renderSuricataFeed();
+    renderCrowdSecFeed();
+    renderGeo();
+    renderLogs();
+    if (state.selectedId) renderDetail();
+    if (state.selectedProvince) renderDetail();
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 16. 실서버 연결 (브리지 / 직접)
+  // ─────────────────────────────────────────────────────────────────────────
+  const SS_KEY = 'fwmap_conn_v1';
+  let liveRowsSeq = 0;
+
+  function normalizeBridgeRow(row) {
+    const ts = row.ts ? (typeof row.ts === 'number' ? (row.ts < 1e12 ? row.ts * 1000 : row.ts) : Date.parse(row.ts)) : Date.now();
+    const dport = Number(row.dport || row.dstport || 0);
+    const proto = (row.proto || row.protoname || 'tcp').toLowerCase();
+    const svc = SVC_BY_PORT[dport] || 'other';
+    const action = (row.action || '').toLowerCase();
+    const isBlock = /block|reject|drop/.test(action);
+    const dir = row.dir === 'out' || row.dir === 'outbound' ? 'out' : 'in';
+    return {
+      id: 'live' + (++liveRowsSeq), ts: ts, live: true,
+      action: isBlock ? 'block' : 'allow',
+      cat: isBlock ? 'blocked' : (dir === 'out' ? 'outbound' : 'inbound'),
+      dir: dir, engine: 'Firewall',
+      src: row.src || '—', srcName: '', dst: row.dst || '—', dstName: (row.iface ? row.iface + ' · ' : '') + (row.label || 'OPNsense 로그'),
+      iso: row.iso || 'ZZ', countryName: row.country || '실서버', city: row.city || '', asn: row.asn || '—', org: row.org || (row.label || 'OPNsense'),
+      svc: svc, port: dport || 0, proto: proto,
+      rule: row.label || '방화벽 로그',
+      bytes: Number(row.bytes || 0),
+      signature: row.signature || null, sev: row.sev || null,
+      lat: typeof row.lat === 'number' ? row.lat : null, lon: typeof row.lon === 'number' ? row.lon : null
+    };
+  }
+
+  function enterLiveMode(base) {
+    state.liveMode = true;
+    state.bridgeBase = base;
+    state.paused = false;
+    // 데모 이벤트를 비우고 실서버 로그로 채운다
+    events.length = 0; liveRowsSeq = 0;
+    Object.assign(counters, { flows: 0, blockedToday: 0, geoBlocked: 0, suricata: 0, crowdsec: 0, threatIps: 0 });
+    Object.keys(geoCounts).forEach((k) => { geoCounts[k] = 0; });
+    state.selectedId = null; state.selectedProvince = null;
+    $('#modeBadge').classList.add('is-live');
+    $('#modeBadgeText').textContent = 'LIVE · 실서버';
+    $('#hpMode').textContent = '실서버 (OPNsense API)';
+    $('#hpMode').className = 'v on';
+    $('#apiModePill').textContent = '실서버 모드';
+    $('#apiModePill').className = 'verdict is-allow';
+    $('#apiModeDesc').textContent = 'OPNsense 방화벽 로그를 브리지를 통해 읽어오고 있습니다. 국가·GeoIP 정보가 없는 행은 지도에 그리지 않고 로그에만 표시합니다.';
+    $('#apiBackDemoBtn').hidden = false;
+    $('#modeBadge').title = '실서버 모드 — ' + base;
+    updateLivePills();
+  }
+
+  function exitLiveMode() {
+    state.liveMode = false; state.bridgeBase = null;
+    state.selectedId = null; state.selectedProvince = null;
+    // 데모 데이터 재시드
+    resetDemo();
+    $('#modeBadge').classList.remove('is-live');
+    $('#modeBadgeText').textContent = '데모 모드';
+    $('#hpMode').textContent = '데모 (합성 데이터)';
+    $('#apiModePill').textContent = '데모 모드';
+    $('#apiModePill').className = 'verdict is-none';
+    $('#apiModeDesc').textContent = '합성 데이터로 화면이 돌아가고 있습니다. 실서버에 연결하면 방화벽 로그가 이 화면으로 흘러들어옵니다.';
+    $('#apiBackDemoBtn').hidden = true;
+    updateLivePills();
+    refreshAll(); renderKpis(); renderGeo();
+  }
+
+  async function fetchBridgeRows(base, limit) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const res = await fetch(base.replace(/\/+$/, '') + '/api/firewall/log?limit=' + (limit || 50), { signal: ctl.signal, cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const rows = Array.isArray(data) ? data : (data.rows || []);
+      return rows.map(normalizeBridgeRow).sort((a, b) => b.ts - a.ts);
+    } finally { clearTimeout(timer); }
+  }
+
+  function applyLiveRows(rows) {
+    // 새 행만 병합 (id·ts·src·dst 기준)
+    const seen = new Set(events.map((e) => e.live && e.ts + '|' + e.src + '|' + e.dst + '|' + e.port));
+    let added = 0;
+    rows.forEach((r) => {
+      const key = r.ts + '|' + r.src + '|' + r.dst + '|' + r.port;
+      if (seen.has(key)) return;
+      seen.add(key);
+      r.fresh = true;
+      events.push(r); added++;
+    });
+    events.sort((a, b) => b.ts - a.ts);
+    if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
+    if (added) {
+      counters.blockedToday += rows.filter((r) => r.action === 'block').length;
+      counters.flows = Math.max(60, Math.min(400, 80 + rows.length));
+      KPI_DEFS.forEach((d) => { const arr = sparks[d.k]; arr.push(counters[d.k]); if (arr.length > 16) arr.shift(); });
+      $('#hpSync').textContent = fmtTime(Date.now());
+      renderKpis(); refreshAll(); renderGeo();
+    }
+  }
+
+  async function livePoll() {
+    if (!state.liveMode || !state.bridgeBase) return;
+    try {
+      const rows = await fetchBridgeRows(state.bridgeBase, 80);
+      applyLiveRows(rows);
+    } catch (err) {
+      // 조용히 배지에 상태 표시
+      $('#modeBadgeText').textContent = 'LIVE · 재연결 중';
+    }
+  }
+
+  function modalEls() {
+    return {
+      modal: $('#apiModal'), dialog: $('#apiDialog'),
+      bridgeFields: $('#bridgeFields'), directFields: $('#directFields'),
+      bridgeBase: $('#bridgeBase'), opnUrl: $('#opnUrl'), opnKey: $('#opnKey'), opnSecret: $('#opnSecret'),
+      connResult: $('#connResult'), connTest: $('#connTestBtn'), connSave: $('#connSaveBtn'), connReset: $('#connResetBtn')
+    };
+  }
+  let lastFocusBeforeModal = null;
+  function modeValue() { const r = $('input[name="apiMode"]:checked'); return r ? r.value : 'bridge'; }
+  function syncModeFields() {
+    const m = modalEls();
+    const bridge = modeValue() === 'bridge';
+    m.bridgeFields.hidden = !bridge;
+    m.directFields.hidden = bridge;
+  }
+  function openModal() {
+    const m = modalEls();
+    lastFocusBeforeModal = document.activeElement;
+    m.modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    syncModeFields();
+    const first = modeValue() === 'bridge' ? m.bridgeBase : m.opnUrl;
+    if (first && !first.value && !state.bridgeBase) first.value = modeValue() === 'bridge' ? 'http://127.0.0.1:8787' : 'https://192.168.1.1';
+    setTimeout(() => { (modeValue() === 'bridge' ? m.bridgeBase : m.opnUrl).focus(); }, 0);
+  }
+  function closeModal() {
+    const m = modalEls();
+    m.modal.hidden = true;
+    document.body.style.overflow = '';
+    if (lastFocusBeforeModal && lastFocusBeforeModal.focus) lastFocusBeforeModal.focus();
+  }
+  function setConnResult(html, cls) {
+    const r = modalEls().connResult;
+    r.className = 'conn-result' + (cls ? ' ' + cls : '');
+    r.innerHTML = html;
+  }
+
+  function collectSettings() {
+    const m = modalEls();
+    const mode = modeValue();
+    if (mode === 'bridge') {
+      const base = (m.bridgeBase.value || '').trim() || 'http://127.0.0.1:8787';
+      return { mode: mode, base: base };
+    }
+    return { mode: mode, base: (m.opnUrl.value || '').trim(), key: (m.opnKey.value || '').trim(), secret: (m.opnSecret.value || '') };
+  }
+
+  function saveSettings(silent) {
+    const s = collectSettings();
+    try { sessionStorage.setItem(SS_KEY, JSON.stringify(s)); } catch (e) { /* 저장 불가 환경 무시 */ }
+    if (!silent) setConnResult('설정을 이 브라우저 <b>탭 세션</b>에만 저장했습니다. 탭을 닫으면 사라집니다. (localStorage에는 저장하지 않습니다)', 'ok');
+  }
+
+  function loadSettings() {
+    try {
+      const raw = sessionStorage.getItem(SS_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) { return null; }
+  }
+
+  async function testConnection() {
+    const m = modalEls();
+    const s = collectSettings();
+    if (s.mode === 'bridge') {
+      if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/i.test(s.base)) {
+        setConnResult('브리지 주소는 로컬 주소여야 합니다 (예: <code>http://127.0.0.1:8787</code>). 공개 주소로는 키를 운반하지 마세요.', 'err');
+        return;
+      }
+    } else if (!/^https?:\/\//i.test(s.base)) {
+      setConnResult('OPNsense 주소를 <code>https://192.168.1.1</code> 같은 형식으로 입력하세요.', 'err');
+      return;
+    }
+    m.connTest.disabled = true; m.connTest.textContent = '연결 중…';
+    setConnResult('연결을 확인하는 중…', '');
+    try {
+      let rows = [];
+      if (s.mode === 'bridge') {
+        rows = await fetchBridgeRows(s.base, 5);
+      } else {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 6000);
+        try {
+          const res = await fetch(s.base.replace(/\/+$/, '') + '/api/diagnostics/firewall/log?limit=5', {
+            headers: { 'Authorization': 'Basic ' + btoa(s.key + ':' + s.secret) },
+            signal: ctl.signal, cache: 'no-store'
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          rows = (data.rows || []).map(normalizeBridgeRow);
+        } finally { clearTimeout(timer); }
+      }
+      saveSettings(true);
+      enterLiveMode(s.base);
+      setConnResult('연결 성공 — OPNsense 로그 ' + rows.length + '건을 읽었습니다. 이제 실서버 모드(LIVE)로 동작합니다.', 'ok');
+      if (rows.length) applyLiveRows(rows);
+      updateLivePills();
+    } catch (err) {
+      const reason = err && err.name === 'AbortError' ? '시간 초과 (6초)' : (err && err.message) || String(err);
+      const tips = s.mode === 'bridge'
+        ? '<li>브리지가 실행 중인지 확인: <code>node tools/opnsense-bridge.mjs</code></li>' +
+          '<li>주소·포트가 기본값 <code>http://127.0.0.1:8787</code>인지 확인</li>' +
+          '<li>브리지 콘솔에 표시되는 오류(OPN_URL·키·인증서)를 확인</li>'
+        : '<li>브라우저에서 OPNsense API 직접 호출은 <b>CORS</b>에 막히는 것이 정상입니다 → 로컬 브리지를 사용하세요</li>' +
+          '<li>HTTPS 페이지에서 HTTP OPNsense 호출은 <b>혼합 콘텐츠</b>로 차단됩니다</li>' +
+          '<li>자체 서명 인증서도 브라우저가 차단합니다</li>';
+      setConnResult('연결 실패 — ' + escapeHtml(reason) + '<ul>' + tips + '</ul>', 'err');
+    } finally {
+      m.connTest.disabled = false; m.connTest.textContent = '연결 테스트';
+    }
+  }
+
+  function bindModal() {
+    const m = modalEls();
+    $('#openApiBtn').addEventListener('click', openModal);
+    $('#heroApiBtn').addEventListener('click', openModal);
+    $('#apiOpenBtn').addEventListener('click', openModal);
+    $('#apiCloseBtn').addEventListener('click', closeModal);
+    m.modal.addEventListener('click', (e) => { if (e.target === m.modal) closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !m.modal.hidden) closeModal(); });
+    $$('input[name="apiMode"]').forEach((r) => r.addEventListener('change', syncModeFields));
+    m.connTest.addEventListener('click', testConnection);
+    m.connSave.addEventListener('click', () => saveSettings(false));
+    m.connReset.addEventListener('click', () => {
+      try { sessionStorage.removeItem(SS_KEY); } catch (e) { /* noop */ }
+      m.bridgeBase.value = ''; m.opnUrl.value = ''; m.opnKey.value = ''; m.opnSecret.value = '';
+      setConnResult('설정을 초기화했습니다.', '');
+      if (state.liveMode) exitLiveMode();
+    });
+    $('#apiBackDemoBtn').addEventListener('click', () => {
+      try { sessionStorage.removeItem(SS_KEY); } catch (e) { /* noop */ }
+      exitLiveMode();
+      setConnResult('데모 모드로 되돌아왔습니다.', '');
+    });
+    // 모달 포커스 트랩
+    m.dialog.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const f = $$('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])', m.dialog).filter((x) => x.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // 17. 초기화
+  // ─────────────────────────────────────────────────────────────────────────
+  function populateCountryFilter() {
+    const sel = $('#countryFilter');
+    const sorted = COUNTRY_LIST.slice().sort((a, b) => a[1].localeCompare(b[1], 'ko'));
+    sorted.forEach((c) => {
+      const o = document.createElement('option');
+      o.value = c[0];
+      o.textContent = c[2] + ' ' + c[1] + (c[3] ? ' · 차단' : '');
+      sel.appendChild(o);
+    });
+    const z = document.createElement('option');
+    z.value = 'ZZ'; z.textContent = '🏳️ 실서버 (국가 정보 없음)';
+    sel.appendChild(z);
+  }
+
+  function init() {
+    seed();
+    Object.assign(delta, { flows: 8, blocked: 14, geoBlocked: 11, suricata: 2, crowdsec: 1, threatIps: 1 });
+    populateCountryFilter();
+    buildWorldMap();
+    buildKoreaMap();
+    applyZoom();
+    bindEvents();
+    bindModal();
+    updateLivePills();
+    $('#hpSync').textContent = fmtTime(Date.now());
+    renderKpis();
+    renderWorldMap();
+    renderGeo();
+    renderLogs();
+    renderSuricataFeed();
+    renderCrowdSecFeed();
+    renderTalkers();
+    renderMiniEvents();
+    renderDetail();
+    // 저장된 연결 설정이 있으면 반영 (탭 세션)
+    const saved = loadSettings();
+    if (saved) {
+      const m = modalEls();
+      if (saved.mode === 'bridge') { m.bridgeBase.value = saved.base || ''; }
+      else { m.opnUrl.value = saved.base || ''; m.opnKey.value = saved.key || ''; m.opnSecret.value = saved.secret || ''; const r = $('input[name="apiMode"][value="direct"]'); if (r) r.checked = true; syncModeFields(); }
+    }
+    // 시뮬레이션 타이머 — 2초 샘플링
+    setInterval(() => {
+      if (document.hidden) return;
+      if (state.liveMode) { liveTimer++; if (liveTimer >= 2) { liveTimer = 0; livePoll(); } return; }
+      tick();
+    }, 2000);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
