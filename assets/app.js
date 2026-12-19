@@ -196,7 +196,9 @@
     arcColor: 'dir',        // dir | service | sev
     talkerTab: 'country',   // host | country | asn
     triageTab: 'passed',    // passed | blocked | ips | reviewed | dismissed
-    snapshotView: null      // 스냅샷 보기 모드일 때 스냅샷 객체
+    snapshotView: null,     // 스냅샷 보기 모드일 때 스냅샷 객체
+    // ── v4.0.0 ──
+    project: 'all'          // 프로젝트 관제 필터 (프로젝트 id | all)
   };
 
   const events = [];          // 최신이 앞 (최대 300)
@@ -410,6 +412,7 @@
   }
 
   function pushEvent(ev) {
+    if (ev.pid == null) ev.pid = computeProjectId(ev, activeProjects());
     events.unshift(ev);
     if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
     noteEvent(ev);
@@ -548,6 +551,7 @@
       if (state.country !== 'all' && ev.iso !== state.country) return false;
       if (state.host !== 'all') { const h = internalHostOf(ev); if (!h || h.ip !== state.host) return false; }
       if (state.asn !== 'all' && ev.asn !== state.asn) return false;
+      if (state.project !== 'all' && projectIdOf(ev) !== state.project) return false;
       if (q && !matchesSearch(ev, q)) return false;
       return true;
     });
@@ -561,6 +565,7 @@
       if (state.logAction === 'alert' && ev.cat !== 'ids') return false;
       if (state.logAction === 'threat' && ev.cat !== 'threat') return false;
       if (state.logEngine !== 'all' && ev.engine !== state.logEngine) return false;
+      if (state.project !== 'all' && projectIdOf(ev) !== state.project) return false;
       if (q && !matchesSearch(ev, q)) return false;
       return true;
     });
@@ -701,12 +706,13 @@
         'data-eid': ev.id,
         'data-svc': ev.svc,
         'data-cat': ev.cat,
+        'data-pid': projectIdOf(ev) || '',
         'stroke-width': ev.cat === 'threat' || ev.cat === 'ids' ? 1.8 : 1.3
       }, worldArcs);
       if (modeColor) path.style.stroke = modeColor;
       svgEl('title', {}, path).textContent = ev.src + ' → ' + (ev.city || '');
       // 노드
-      const g = svgEl('g', { class: 'node node-' + ev.cat + (state.selectedId === ev.id ? ' is-selected' : ''), 'data-eid': ev.id, tabindex: '0', role: 'img', 'aria-label': ev.src + ' ' + ev.countryName + ' ' + ev.city }, worldNodes);
+      const g = svgEl('g', { class: 'node node-' + ev.cat + (state.selectedId === ev.id ? ' is-selected' : ''), 'data-eid': ev.id, 'data-pid': projectIdOf(ev) || '', tabindex: '0', role: 'img', 'aria-label': ev.src + ' ' + ev.countryName + ' ' + ev.city }, worldNodes);
       const halo = svgEl('circle', { class: 'halo', cx: rx, cy: ry, r: 3.4 }, g);
       const core = svgEl('circle', { class: 'core', cx: rx, cy: ry, r: ev.cat === 'ids' || ev.cat === 'threat' ? 3 : 2.4 }, g);
       if (modeColor) { core.style.fill = modeColor; halo.style.stroke = modeColor; }
@@ -724,6 +730,7 @@
     let footExtra = '';
     if (state.host !== 'all') { const h = HOSTS.find((x) => x.ip === state.host); footExtra += ' · 내부 호스트 <b>' + escapeHtml(h ? h.name : state.host) + '</b>'; }
     if (state.asn !== 'all') footExtra += ' · ASN <b>' + escapeHtml(state.asn) + '</b>';
+    if (state.project !== 'all') { const pj = projectById(state.project); footExtra += ' · 프로젝트 <b>' + escapeHtml(pj ? pj.name : state.project) + '</b>'; }
     $('#mapFoot').innerHTML = '활성 흐름 <b>' + fmtInt(counters.flows) + '</b> · 차단 소스 <b>' + blockedSrc.size + '</b> · 위협 통과 <b>' + nThreat + '</b> · IDS 흐름 <b>' + nIds + '</b>' + footExtra;
   }
 
@@ -825,11 +832,14 @@
   }
 
   function dvRows(ev) {
+    const pid = projectIdOf(ev);
+    const pj = pid ? projectById(pid) : null;
     const rows = [
       ['출발지', ev.src + (ev.srcName ? ' · ' + ev.srcName : '')],
       ['원격지', ev.org + ' · ' + ev.countryName + ' ' + ev.city],
       ['ASN', ev.asn],
       ['대상', ev.dstName + (ev.dst && ev.dstName.indexOf(ev.dst) < 0 ? ' · ' + ev.dst : '')],
+      ['대상 프로젝트', pj ? pj.name + ' (' + pj.endpoint + ')' : '공통 WAN 경계'],
       ['서비스', svcLabel(ev)],
       ['규칙', ev.rule],
       ['엔진', ev.engine],
@@ -883,7 +893,19 @@
     renderCrowdSecFeed();
   }
 
-  // Top Talkers — 3탭: 내부 호스트 | 국가 | 네트워크(ASN) (v3.0.0)
+  // Top Talkers — 3탭: 내부 호스트 | 국가 | 네트워크(ASN) (v3.0.0) · 행별 대상 프로젝트 연결 표시 (v4.0.0)
+  function topProjectOf(list) {
+    const c = {};
+    list.forEach((ev) => { const pid = projectIdOf(ev); if (pid) c[pid] = (c[pid] || 0) + 1; });
+    const ids = Object.keys(c).sort((a, b) => c[b] - c[a]);
+    if (!ids.length) return null;
+    const p = projectById(ids[0]);
+    return p ? { id: p.id, name: p.name, n: c[ids[0]] } : null;
+  }
+  function tProjHtml(top) {
+    return top ? '<span class="t-proj">→ ' + escapeHtml(top.name) + '</span>' : '';
+  }
+
   function renderTalkers() {
     const host = $('#talkerList');
     const sub = $('#talkerSub');
@@ -903,9 +925,10 @@
       const max = ranked[0].n || 1;
       host.innerHTML = ranked.map((r) => {
         const h = HOSTS.find((x) => x.ip === r.ip) || { name: '내부 호스트', role: '' };
-        return '<button class="talker talker-host" type="button" data-host="' + r.ip + '" aria-pressed="' + (state.host === r.ip) + '">' +
+        const top = topProjectOf(evs.filter((ev) => { const hh = internalHostOf(ev); return hh && hh.ip === r.ip; }));
+        return '<button class="talker talker-host" type="button" data-host="' + r.ip + '" data-pid="' + escapeHtml(top ? top.id : '') + '" aria-pressed="' + (state.host === r.ip) + '">' +
           '<span class="flag" aria-hidden="true">🖥</span>' +
-          '<span><span class="t-name">' + escapeHtml(h.name) + '</span><span class="t-meta">' + r.ip + (h.role ? ' · ' + escapeHtml(h.role) : '') + '</span></span>' +
+          '<span><span class="t-name">' + escapeHtml(h.name) + '</span><span class="t-meta">' + r.ip + (h.role ? ' · ' + escapeHtml(h.role) : '') + '</span>' + tProjHtml(top) + '</span>' +
           '<span class="t-bar" aria-hidden="true"><i style="transform:scaleX(' + (r.n / max).toFixed(2) + ')"></i></span>' +
           '<span class="t-count">' + r.n + '</span></button>';
       }).join('');
@@ -922,12 +945,14 @@
       const ranked = Object.keys(counts).map((asn) => ({ asn: asn, n: counts[asn].n, org: counts[asn].org, flag: counts[asn].flag })).sort((a, b) => b.n - a.n).slice(0, 6);
       if (!ranked.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 네트워크(ASN)가 없습니다.</p>'; return; }
       const max = ranked[0].n || 1;
-      host.innerHTML = ranked.map((r) =>
-        '<button class="talker talker-asn" type="button" data-asn="' + escapeHtml(r.asn) + '" aria-pressed="' + (state.asn === r.asn) + '">' +
-        '<span class="flag" aria-hidden="true">' + r.flag + '</span>' +
-        '<span><span class="t-name">' + escapeHtml(r.org) + '</span><span class="t-meta">' + escapeHtml(r.asn) + ' · 네트워크</span></span>' +
-        '<span class="t-bar" aria-hidden="true"><i style="transform:scaleX(' + (r.n / max).toFixed(2) + ')"></i></span>' +
-        '<span class="t-count">' + r.n + '</span></button>').join('');
+      host.innerHTML = ranked.map((r) => {
+        const top = topProjectOf(evs.filter((ev) => ev.asn === r.asn));
+        return '<button class="talker talker-asn" type="button" data-asn="' + escapeHtml(r.asn) + '" data-pid="' + escapeHtml(top ? top.id : '') + '" aria-pressed="' + (state.asn === r.asn) + '">' +
+          '<span class="flag" aria-hidden="true">' + r.flag + '</span>' +
+          '<span><span class="t-name">' + escapeHtml(r.org) + '</span><span class="t-meta">' + escapeHtml(r.asn) + ' · 네트워크</span>' + tProjHtml(top) + '</span>' +
+          '<span class="t-bar" aria-hidden="true"><i style="transform:scaleX(' + (r.n / max).toFixed(2) + ')"></i></span>' +
+          '<span class="t-count">' + r.n + '</span></button>';
+      }).join('');
       return;
     }
 
@@ -939,9 +964,10 @@
       const c = COUNTRIES[r.iso] || { flag: '🏳️', name: '실서버 로그', blocked: false };
       const arr = (talkerSeries[r.iso] || []).slice(-12);
       const pts = arr.length ? arr.map((v, i) => (i * 60 / Math.max(1, arr.length - 1) + 1).toFixed(1) + ',' + (18 - v * 12).toFixed(1)).join(' ') : '1,18 61,18';
-      return '<button class="talker talker-country" type="button" data-iso="' + r.iso + '" aria-pressed="' + (state.country === r.iso) + '">' +
+      const top = topProjectOf(evs.filter((ev) => (ev.iso || 'ZZ') === r.iso));
+      return '<button class="talker talker-country" type="button" data-iso="' + r.iso + '" data-pid="' + escapeHtml(top ? top.id : '') + '" aria-pressed="' + (state.country === r.iso) + '">' +
         '<span class="flag" aria-hidden="true">' + c.flag + '</span>' +
-        '<span><span class="t-name">' + c.name + '</span><span class="t-meta">' + r.iso + (c.blocked ? ' · GeoIP 차단' : ' · 허용 국가') + '</span></span>' +
+        '<span><span class="t-name">' + c.name + '</span><span class="t-meta">' + r.iso + (c.blocked ? ' · GeoIP 차단' : ' · 허용 국가') + '</span>' + tProjHtml(top) + '</span>' +
         '<svg viewBox="0 0 62 20" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + (c.blocked ? '#ff8a9e' : '#6ee7a0') + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '<span class="t-count">' + r.n + '</span></button>';
     }).join('');
@@ -954,7 +980,7 @@
     host.innerHTML = list.map((ev) => {
       const color = ev.cat === 'outbound' ? 'var(--green)' : ev.cat === 'inbound' ? 'var(--orange)' : ev.cat === 'threat' ? 'var(--crimson)' : ev.cat === 'ids' ? 'var(--amber)' : 'var(--red)';
       const summary = ev.cat === 'ids' ? (ev.signature || 'IDS') : (ev.src + ' · ' + ev.countryName + ' · ' + svcLabel(ev));
-      return '<button class="mini-event" type="button" data-eid="' + ev.id + '">' +
+      return '<button class="mini-event" type="button" data-eid="' + ev.id + '" data-pid="' + escapeHtml(projectIdOf(ev) || '') + '">' +
         '<span class="me-dot" style="background:' + color + '" aria-hidden="true"></span>' +
         '<span class="me-text">' + escapeHtml(summary) + '</span>' +
         '<span class="me-time">' + fmtTime(ev.ts) + '</span></button>';
@@ -1038,7 +1064,7 @@
       const c = COUNTRIES[ev.iso];
       const flag = c ? c.flag : '🏳️';
       const cname = c ? c.name : '—';
-      return '<tr data-eid="' + ev.id + '"' + (ev.fresh ? ' class="is-new"' : '') + '>' +
+      return '<tr data-eid="' + ev.id + '" data-pid="' + escapeHtml(projectIdOf(ev) || '') + '"' + (ev.fresh ? ' class="is-new"' : '') + '>' +
         '<td class="c-time">' + fmtTime(ev.ts) + '</td>' +
         '<td>' + actionPill(ev) + '</td>' +
         '<td class="c-ip">' + escapeHtml(ev.src) + '</td>' +
@@ -1120,6 +1146,7 @@
     renderJournal();
     renderGates();
     renderReplay();
+    renderProjects();
   }
 
   function bindEvents() {
@@ -1315,6 +1342,8 @@
     renderJournal();
     renderTriage();
     renderReplay();
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#projectGrid')) refreshProjectStats();
+    else renderProjects();
     if (tickCount % 15 === 0) renderGates();
   }
 
@@ -1322,7 +1351,7 @@
   // 15b. Archive Edition — 관제 3인방 · 관제 일지 · 타임라인 · 게이트 12
   // ─────────────────────────────────────────────────────────────────────────
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-  const GATE_QA = { qa: '86 / 86 PASS' }; // scripts/qa_dashboard.py 최종 결과 — QA 항목을 바꾸면 함께 갱신
+  const GATE_QA = { qa: '112 / 112 PASS' }; // scripts/qa_dashboard.py 최종 결과 — QA 항목을 바꾸면 함께 갱신
   const journalState = { md: '', lastMd: '', timer: 0 };
   const replayState = { hour: null, playing: false, timer: 0, series: null };
 
@@ -1338,27 +1367,29 @@
     const snap = state.snapshotView;
     const passedN = crewTriagePassedCount();
     const snapCount = snapshotsList.length;
+    const psum = projectSummaryText();
+    const ptail = ' ' + psum + '이에요.';
     if (g) {
-      if (snap) g.textContent = '스냅샷 보기 중이에요 — ' + snapLabelOf(snap) + '. 실시간으로 복귀하려면 위 배너의 버튼을 누르세요.';
-      else if (state.liveMode) g.textContent = '지금은 실서버(OPNsense)에 연결돼 있어요. 실제 방화벽 로그가 이 화면으로 흘러들어와요. 미검토 통과 위협 ' + passedN + '건은 Threats Triage에서 분류하세요.';
-      else g.textContent = '지금은 데모 데이터예요. API 연결로 실서버에 붙이면 같은 화면이 실제 로그로 채워져요. 미검토 통과 위협 ' + passedN + '건은 Threats Triage에서 분류하세요.';
+      if (snap) g.textContent = '스냅샷 보기 중이에요 — ' + snapLabelOf(snap) + '. ' + psum + '. 실시간으로 복귀하려면 위 배너의 버튼을 누르세요.';
+      else if (state.liveMode) g.textContent = '지금은 실서버(OPNsense)에 연결돼 있어요. 실제 방화벽 로그가 이 화면으로 흘러들어와요. 미검토 통과 위협 ' + passedN + '건은 Threats Triage에서 분류하세요.' + ptail;
+      else g.textContent = '지금은 데모 데이터예요. API 연결로 실서버에 붙이면 같은 화면이 실제 로그로 채워져요. 미검토 통과 위협 ' + passedN + '건은 Threats Triage에서 분류하세요.' + ptail;
     }
     if (o) {
       if (snap) {
         const k = snap.kpi || {};
         const share = k.blockedToday ? (k.geoBlocked / k.blockedToday * 100) : 0;
-        o.textContent = '스냅샷 시점: 오늘 차단 ' + fmtInt(k.blockedToday || 0) + '건 중 GeoIP가 ' + fmtInt(k.geoBlocked || 0) + '건(' + share.toFixed(1) + '%)을 막았어요. 미검토 통과 위협 ' + passedN + '건이에요.';
+        o.textContent = '스냅샷 시점: 오늘 차단 ' + fmtInt(k.blockedToday || 0) + '건 중 GeoIP가 ' + fmtInt(k.geoBlocked || 0) + '건(' + share.toFixed(1) + '%)을 막았어요. 미검토 통과 위협 ' + passedN + '건이에요.' + ptail;
       } else if (state.liveMode) {
         const blk = events.filter((e) => e.cat === 'blocked').length;
-        o.textContent = '실서버 로그 ' + fmtInt(events.length) + '건을 읽고 있어요. 그중 차단이 ' + fmtInt(blk) + '건이에요. 미검토 통과 위협 ' + passedN + '건이 남아 있어요.';
+        o.textContent = '실서버 로그 ' + fmtInt(events.length) + '건을 읽고 있어요. 그중 차단이 ' + fmtInt(blk) + '건이에요. 미검토 통과 위협 ' + passedN + '건이 남아 있어요.' + ptail;
       } else {
         const share = counters.blockedToday ? (counters.geoBlocked / counters.blockedToday * 100) : 0;
-        o.textContent = '오늘 차단 ' + fmtInt(counters.blockedToday) + '건 중 GeoIP가 ' + fmtInt(counters.geoBlocked) + '건(' + share.toFixed(1) + '%)을 막았어요. 미검토 통과 위협 ' + passedN + '건이 남아 있어요.';
+        o.textContent = '오늘 차단 ' + fmtInt(counters.blockedToday) + '건 중 GeoIP가 ' + fmtInt(counters.geoBlocked) + '건(' + share.toFixed(1) + '%)을 막았어요. 미검토 통과 위협 ' + passedN + '건이 남아 있어요.' + ptail;
       }
     }
     if (r) {
-      if (snap) r.textContent = '스냅샷 보기 중 — 저장된 관제 일지와 Triage 상태를 그대로 보여주고 있어요.';
-      else r.textContent = '관제 일지에 미검토 통과 위협 ' + passedN + '건을 기록했어요. 저장된 스냅샷 ' + snapCount + '건.';
+      if (snap) r.textContent = '스냅샷 보기 중 — 저장된 관제 일지와 Triage 상태를 그대로 보여주고 있어요. ' + psum + '.';
+      else r.textContent = '관제 일지에 미검토 통과 위협 ' + passedN + '건을 기록했어요. ' + psum + '. 저장된 스냅샷 ' + snapCount + '건.';
     }
   }
 
@@ -1408,11 +1439,17 @@
     if (sev1 > 0) todo.push('심각도 1 Suricata 경보 ' + fmtInt(sev1) + '건 — 최다 시그니처 “' + (topSig || '—') + '”부터 확인하세요.');
     else if (high > 0) todo.push('고위험(심각도 1~2) Suricata 경보 ' + fmtInt(high) + '건 — 최다 시그니처 “' + (topSig || '—') + '”을 확인하세요.');
     else todo.push('고위험 Suricata 경보는 아직 없습니다.');
+    // v4.0.0 — 등록 프로젝트 보호 현황 연동
+    const pcounts = projectSummaryCounts();
+    const pAttention = activeProjects().filter((p) => p.status === 'attention').map((p) => p.name);
+    if (pcounts.attention > 0) todo.push('점검 필요 프로젝트 ' + fmtInt(pcounts.attention) + '건 — ' + (pAttention.join(', ') || '—') + '. #projects에서 보호 상태와 담당 보호 계층을 확인하세요.');
+    else todo.push('등록 프로젝트 ' + fmtInt(pcounts.total) + '개 모두 정상 관제 범위입니다(보호 중 ' + fmtInt(pcounts.protected) + '개 · 집중 감시 ' + fmtInt(pcounts.watch) + '개).');
     return {
       dateStr: dateStr, dateLabel: dateLabel, generatedAt: generatedAt,
       totalEvents: events.length, blockedWindow: blocked.length, engRows: engRows,
       topCountry: topCountry, topSig: topSig, topSigN: topSig ? bySig[topSig] : 0,
-      threatPass: threatPass, unreviewedPassed: unreviewedPassed, reviewedN: reviewedN, dismissedN: dismissedN, watchN: watchN, todo: todo
+      threatPass: threatPass, unreviewedPassed: unreviewedPassed, reviewedN: reviewedN, dismissedN: dismissedN, watchN: watchN, todo: todo,
+      projects: { total: pcounts.total, protected: pcounts.protected, watch: pcounts.watch, attention: pcounts.attention, attentionNames: pAttention }
     };
   }
 
@@ -1428,6 +1465,7 @@
     L.push('- 최다 Suricata 시그니처: ' + (j.topSig ? '“' + j.topSig + '” ' + fmtInt(j.topSigN) + '건' : '없음'));
     L.push('- 추적 위협 IP: ' + fmtInt(counters.threatIps) + '개 · Suricata 경보 ' + fmtInt(counters.suricata) + '건 · CrowdSec 활성 차단 ' + fmtInt(counters.crowdsec));
     L.push('- 미검토 통과 위협: **' + fmtInt(j.unreviewedPassed) + '건** · 검토 완료 ' + fmtInt(j.reviewedN) + '건 · 무시 ' + fmtInt(j.dismissedN) + '건 · Watchlist ' + fmtInt(j.watchN) + '건');
+    L.push('- 등록 프로젝트 보호: 등록 프로젝트 ' + fmtInt(j.projects.total) + '개 중 ' + fmtInt(j.projects.protected) + '개 보호 중 · 점검 필요 ' + fmtInt(j.projects.attention) + '건 · 집중 감시 ' + fmtInt(j.projects.watch) + '건');
     L.push('');
     L.push('## 지금 확인할 일');
     L.push('');
@@ -1469,6 +1507,7 @@
         '<div class="jd-row"><dt>최다 차단 국가</dt><dd>' + (j.topCountry ? j.topCountry.flag + ' ' + escapeHtml(j.topCountry.name) + ' ' + fmtInt(j.topCountry.n) + '건 · 차단의 ' + j.topCountry.share.toFixed(1) + '%' : '차단 없음') + '</dd></div>' +
         '<div class="jd-row"><dt>최다 Suricata 시그니처</dt><dd>' + (j.topSig ? '“' + escapeHtml(j.topSig) + '” ' + fmtInt(j.topSigN) + '건' : '경보 없음') + '</dd></div>' +
         '<div class="jd-row"><dt>Threats Triage</dt><dd>미검토 통과 위협 ' + fmtInt(j.unreviewedPassed) + '건 · 검토 완료 ' + fmtInt(j.reviewedN) + '건 · 무시 ' + fmtInt(j.dismissedN) + '건 · Watchlist ' + fmtInt(j.watchN) + '건<small>Threats Triage 탭의 분류 상태에서 실시간 계산</small></dd></div>' +
+        '<div class="jd-row jd-row-projects"><dt>우리 프로젝트 보호</dt><dd><b class="jd-proj-summary">' + escapeHtml(projectSummaryText()) + '</b><span class="jd-proj-watch"> · 집중 감시 ' + fmtInt(j.projects.watch) + '건</span><small>등록 ' + fmtInt(j.projects.total) + '개 — #projects 레지스트리에서 실시간 계산</small></dd></div>' +
       '</dl>' +
       '<div class="jd-todo"><h4>지금 확인할 일</h4><ol>' + j.todo.map((t) => '<li>' + escapeHtml(t) + '</li>').join('') + '</ol></div>';
   }
@@ -1781,7 +1820,9 @@
     const host = $('#triageList');
     if (!host) return;
     const snap = state.snapshotView;
-    const items = buildTriageItems(activeTriageRecords());
+    const itemsAll = buildTriageItems(activeTriageRecords());
+    // v4.0.0 — 프로젝트 관제 필터가 걸려 있으면 그 프로젝트로 향하는 항목만 보여준다
+    const items = state.project === 'all' ? itemsAll : itemsAll.filter((it) => projectIdOf(it.ev) === state.project);
     const cnt = triageCounts(items);
     TRIAGE_TAB_DEFS.forEach((t) => {
       const el = $('#triageN-' + t);
@@ -1799,7 +1840,9 @@
     if (hp) hp.textContent = cnt.passed + '건';
     $$('#triageTabs [data-triage-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.triageTab === state.triageTab ? 'true' : 'false'));
     const list = triageItemsByTab(state.triageTab, items);
-    const emptyTxt = state.triageTab === 'passed' ? '미검토 통과 위협이 없습니다. 모두 분류됐어요.'
+    const projFiltered = state.project !== 'all';
+    const emptyTxt = projFiltered ? '선택한 프로젝트로 향하는 항목이 없습니다. 다른 탭을 보거나 프로젝트 필터를 해제하세요.'
+      : state.triageTab === 'passed' ? '미검토 통과 위협이 없습니다. 모두 분류됐어요.'
       : state.triageTab === 'reviewed' ? '검토 완료한 항목이 아직 없습니다.'
       : state.triageTab === 'dismissed' ? '무시한 항목이 아직 없습니다.'
       : '조건에 맞는 항목이 없습니다.';
@@ -1812,6 +1855,8 @@
       const ev = it.ev;
       const c = COUNTRIES[ev.iso] || { flag: '🏳️', name: ev.countryName || '—' };
       const remoteIp = remoteIpOf(ev);
+      const pid = projectIdOf(ev);
+      const pj = pid ? projectById(pid) : null;
       const stCls = 'is-' + it.status;
       const actions = snap
         ? '<div class="ti-snapnote">스냅샷 보기 중 — 분류 변경은 실시간으로 복귀한 뒤에 할 수 있습니다.</div>'
@@ -1821,11 +1866,12 @@
             '<button class="btn btn-ghost btn-sm" type="button" data-tact="memo" data-tkey="' + escapeHtml(it.key) + '">' + (it.memo ? '메모 수정' : '메모 추가') + '</button>' +
             '<button class="btn btn-ghost btn-sm' + (it.watch ? ' is-watched' : '') + '" type="button" data-tact="watch" data-tkey="' + escapeHtml(it.key) + '" aria-pressed="' + (it.watch ? 'true' : 'false') + '">' + (it.watch ? 'Watchlist ✓' : 'Watchlist 표시') + '</button>' +
           '</div>';
-      return '<article class="triage-item cat-' + it.cat + ' ' + stCls + '" data-tkey="' + escapeHtml(it.key) + '">' +
+      return '<article class="triage-item cat-' + it.cat + ' ' + stCls + '" data-tkey="' + escapeHtml(it.key) + '" data-pid="' + escapeHtml(pid || '') + '">' +
         '<div class="ti-main">' +
           '<div class="ti-top">' +
             '<span class="ti-cat cat-' + it.cat + '">' + catLabel(it.cat) + '</span>' +
             '<span class="ti-feed">' + escapeHtml(it.feed) + '</span>' +
+            '<span class="ti-project" data-pid="' + escapeHtml(pid || '') + '">📦 ' + escapeHtml(pj ? pj.name : '공통 WAN 경계') + '</span>' +
             '<span class="ti-status ' + stCls + '">' + statusLabel(it.status) + '</span>' +
             (it.watch ? '<span class="ti-watch">★ Watchlist</span>' : '') +
             '<span class="ti-time">' + fmtTime(it.lastTs) + '</span>' +
@@ -1905,7 +1951,7 @@
     const tc = triageCounts(triageItemsNow);
     const snap = {
       id: 'snap-' + now,
-      version: 'v3.0.0',
+      version: 'v4.0.0',
       capturedAt: now,
       capturedLabel: fmtDateTime(now),
       memo: memo,
@@ -1914,6 +1960,7 @@
         view: state.view, filter: state.filter, service: state.service, country: state.country,
         search: state.search, host: state.host, asn: state.asn,
         arcColor: state.arcColor, talkerTab: state.talkerTab, triageTab: state.triageTab,
+        project: state.project,
         paused: state.paused
       },
       kpi: {
@@ -1923,6 +1970,7 @@
       geoCounts: Object.assign({}, geoCounts),
       provCounts: Object.assign({}, provCounts),
       triage: { records: JSON.parse(JSON.stringify(triageRecords)), counts: tc },
+      projects: { list: cloneProjectList(projectsRegistry), counts: projectSummaryCounts() },
       flows: JSON.parse(JSON.stringify(events.slice(0, 100)))
     };
     snapshotsList.unshift(snap);
@@ -1945,12 +1993,13 @@
     host.innerHTML = snapshotsList.map((s) => {
       const k = s.kpi || {};
       const c = (s.triage && s.triage.counts) || {};
+      const pc = (s.projects && s.projects.counts) || null;
       const viewing = !!(state.snapshotView && state.snapshotView.id === s.id);
       return '<article class="snap-item' + (viewing ? ' is-viewing' : '') + '" data-sid="' + escapeHtml(s.id) + '">' +
         '<div class="snap-main">' +
           '<h3 class="snap-title">' + (viewing ? '<span class="snap-viewing-tag">보기 중</span> ' : '') + escapeHtml(s.memo || ('스냅샷 ' + s.capturedLabel)) + '</h3>' +
           '<div class="snap-meta">' + escapeHtml(s.capturedLabel) + ' · ' + (s.mode === 'live' ? 'LIVE' : '데모') + ' · ' + escapeHtml(s.version || '—') + '</div>' +
-          '<div class="snap-stats">흐름 <b>' + fmtInt(k.flows || 0) + '</b> · 오늘 차단 <b>' + fmtInt(k.blockedToday || 0) + '</b> · GeoIP <b>' + fmtInt(k.geoBlocked || 0) + '</b> · 미검토 통과 위협 <b>' + (c.passed || 0) + '건</b> · 이벤트 <b>' + ((s.flows && s.flows.length) || 0) + '건</b></div>' +
+          '<div class="snap-stats">흐름 <b>' + fmtInt(k.flows || 0) + '</b> · 오늘 차단 <b>' + fmtInt(k.blockedToday || 0) + '</b> · GeoIP <b>' + fmtInt(k.geoBlocked || 0) + '</b> · 미검토 통과 위협 <b>' + (c.passed || 0) + '건</b> · 프로젝트 <b>' + (pc ? (pc.total + '개 중 ' + pc.protected + '개 보호') : '—') + '</b> · 이벤트 <b>' + ((s.flows && s.flows.length) || 0) + '건</b></div>' +
         '</div>' +
         '<div class="snap-actions">' +
           '<button class="btn ' + (viewing ? 'btn-primary' : 'btn-ghost') + ' btn-sm" type="button" data-sact="load" data-sid="' + escapeHtml(s.id) + '">' + (viewing ? '보기 중' : '불러오기') + '</button>' +
@@ -1984,7 +2033,7 @@
     if (!snap) { b.hidden = true; return; }
     b.hidden = false;
     const txt = $('#snapshotBannerText');
-    if (txt) txt.textContent = '스냅샷 보기 중 · ' + snapLabelOf(snap) + (snap.mode === 'live' ? ' (LIVE)' : ' (데모)');
+    if (txt) txt.textContent = '스냅샷 보기 중 · ' + snapLabelOf(snap) + (snap.mode === 'live' ? ' (LIVE)' : ' (데모)') + (snap.projects ? ' · ' + projectSummaryText() : '');
   }
 
   function renderViewAll() {
@@ -1993,7 +2042,7 @@
     if (state.view === 'korea') renderKoreaMap();
     renderTalkers(); renderMiniEvents(); renderSuricataFeed(); renderCrowdSecFeed();
     renderGeo(); renderLogs(); renderDetail();
-    renderTriage(); renderCrew(); renderJournal(true); renderGates(); renderReplay(); renderSnapList();
+    renderTriage(); renderCrew(); renderJournal(true); renderGates(); renderReplay(); renderSnapList(); renderProjects();
   }
 
   function enterSnapshotView(id) {
@@ -2012,6 +2061,7 @@
           view: state.view, filter: state.filter, service: state.service, country: state.country,
           search: state.search, host: state.host, asn: state.asn,
           arcColor: state.arcColor, talkerTab: state.talkerTab, triageTab: state.triageTab,
+          project: state.project,
           paused: state.paused, selectedId: state.selectedId, selectedProvince: state.selectedProvince, zoom: state.zoom
         }
       };
@@ -2034,6 +2084,8 @@
     state.arcColor = st.arcColor || 'dir';
     state.talkerTab = st.talkerTab || 'country';
     state.triageTab = st.triageTab || 'passed';
+    const snapProjList = (snap.projects && Array.isArray(snap.projects.list)) ? snap.projects.list : null;
+    state.project = (snapProjList && st.project && st.project !== 'all' && snapProjList.some((p) => p.id === st.project)) ? st.project : 'all';
     state.selectedId = null; state.selectedProvince = null; state.zoom = 1;
     closeTriageMemo();
     syncControlsFromState();
@@ -2112,6 +2164,411 @@
   }
 
   // ─────────────────────────────────────────────────────────────────────────
+  // 15d. v4.0.0 — 우리 프로젝트 등록·보호 관제 (#projects)
+  // ─────────────────────────────────────────────────────────────────────────
+  const LS_PROJECTS = 'fwmap_projects_v1';
+  const PROJECT_PROTOS = ['https', 'http', 'wss', 'tcp', 'udp'];
+  const PROJECT_LAYERS = [
+    { k: 'firewall', label: '방화벽 규칙' },
+    { k: 'ips', label: 'Suricata IPS' },
+    { k: 'nextsast', label: 'NextSAST' },
+    { k: 'zeroleak', label: 'Zero-Leak' }
+  ];
+  const PROJECT_STATUS = {
+    protected: { label: '보호 중', en: 'Protected', cls: 'is-protected' },
+    watch: { label: '집중 감시', en: 'Watch', cls: 'is-watch' },
+    attention: { label: '점검 필요', en: 'Attention', cls: 'is-attention' }
+  };
+  // 기본 레지스트리 — 모두 공개 상태를 확인한(HTTP 200) 주소만 사용합니다.
+  const BASE_PROJECTS = [
+    { id: 'portfolio', name: '공식 포트폴리오', endpoint: 'changgi.archives.ai.kr', port: 443, proto: 'https', layers: ['firewall', 'ips', 'nextsast'], status: 'protected', note: '공식 포트폴리오 · Cloudflare/Pages' },
+    { id: 'archive-tools', name: 'archive-tools · korea.archives.ai.kr', endpoint: 'korea.archives.ai.kr', port: 443, proto: 'https', layers: ['firewall', 'ips', 'nextsast'], status: 'protected', note: '고문서 기록관리 MCP · HTTPS 443 · API' },
+    { id: 'korea-archive-mcp', name: 'korea-archive-mcp', endpoint: 'korea-archive-mcp.vercel.app', port: 443, proto: 'https', layers: ['firewall', 'ips'], status: 'protected', note: '43채널 연합 검색 · HTTPS 443' },
+    { id: 'archive-bm-tools', name: 'archive-bm-tools', endpoint: 'archive-bm-tools-web.archives.ai.kr', port: 443, proto: 'https', layers: ['firewall', 'ips'], status: 'watch', note: '보존기간·처분 판정 MCP · HTTPS 443' },
+    { id: 'voice-aml-desk', name: 'voice-aml-desk', endpoint: 'twilio-voice-law-agent.onrender.com', port: 443, proto: 'https', layers: ['firewall', 'ips'], status: 'protected', note: 'Twilio 통화 감독관 · Render HTTPS/WSS' },
+    { id: 'lecpage-qr-sync', name: 'lecpage-qr-sync', endpoint: 'changgi.github.io/lecpage-qr-sync', port: 443, proto: 'wss', layers: ['firewall', 'ips'], status: 'attention', note: '강의 QR 동기화 · WebSocket/HTTPS' },
+    { id: 'nextsast', name: 'NextSAST', endpoint: 'nextsast.archives.ai.kr', port: 443, proto: 'https', layers: ['firewall', 'ips', 'nextsast'], status: 'protected', note: '전 조직 보안 스캔 엔진 · GitHub Actions/SARIF' },
+    { id: 'zero-leak', name: 'Zero-Leak AI Guard', endpoint: 'changgi.archives.ai.kr/zero-leak', port: 443, proto: 'https', layers: ['firewall', 'zeroleak'], status: 'watch', note: '프롬프트 유출 차단 · Chrome Extension 로컬' },
+    { id: 'opnsense-firewall-map-plus', name: 'opnsense-firewall-map-plus', endpoint: 'changgi.github.io/opnsense-firewall-map-plus', port: 443, proto: 'https', layers: ['firewall', 'ips'], status: 'protected', note: '방화벽 관제 포털 · HTTPS 443' }
+  ];
+  let projectsRegistry = [];
+  let projectEditingId = null;
+  let pendingProjectDelete = null;
+  let pendingProjectDeleteTimer = 0;
+  let projectToastTimer = 0;
+
+  function cloneProjectList(list) {
+    return list.map((p) => Object.assign({}, p, { layers: (p.layers || []).slice() }));
+  }
+  function layerLabel(k) {
+    const l = PROJECT_LAYERS.find((x) => x.k === k);
+    return l ? l.label : k;
+  }
+  function normalizeProject(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = String(raw.name || '').trim().slice(0, 60);
+    const endpoint = String(raw.endpoint || '').trim().slice(0, 120);
+    if (!name || !endpoint) return null;
+    const port = Number(raw.port);
+    const proto = PROJECT_PROTOS.indexOf(raw.proto) >= 0 ? raw.proto : 'https';
+    const layers = Array.isArray(raw.layers) ? raw.layers.filter((k) => PROJECT_LAYERS.some((l) => l.k === k)) : [];
+    const status = PROJECT_STATUS[raw.status] ? raw.status : 'protected';
+    const id = String(raw.id || '').trim() || ('p-' + stableHash(name + '|' + endpoint).toString(36));
+    return {
+      id: id, name: name, endpoint: endpoint,
+      port: (port >= 1 && port <= 65535) ? Math.round(port) : 443,
+      proto: proto, layers: layers.length ? layers : ['firewall'], status: status,
+      note: String(raw.note || '').trim().slice(0, 100)
+    };
+  }
+  function loadProjects() {
+    try {
+      const raw = localStorage.getItem(LS_PROJECTS);
+      if (raw) {
+        const v = JSON.parse(raw);
+        if (Array.isArray(v)) { projectsRegistry = v.map(normalizeProject).filter(Boolean); return; }
+      }
+    } catch (e) { /* 손상·저장 불가 → 기본값 */ }
+    projectsRegistry = cloneProjectList(BASE_PROJECTS);
+  }
+  function saveProjects() {
+    try { localStorage.setItem(LS_PROJECTS, JSON.stringify(projectsRegistry)); } catch (e) { /* 저장 불가 환경 무시 */ }
+  }
+  function activeProjects() {
+    if (state.snapshotView) {
+      const sp = state.snapshotView.projects;
+      if (sp && Array.isArray(sp.list)) return sp.list;
+    }
+    return projectsRegistry;
+  }
+  function projectById(id, list) {
+    const arr = list || activeProjects();
+    for (let i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
+    return null;
+  }
+  function stableHash(str) {
+    let h = 5381;
+    const s = String(str == null ? '' : str);
+    for (let i = 0; i < s.length; i++) h = (((h << 5) + h) ^ s.charCodeAt(i)) >>> 0;
+    return h >>> 0;
+  }
+  // 이벤트 → 대상 프로젝트 배정: 포트 일치 프로젝트 우선, 없으면 등록 프로젝트 전체에 안정 해시
+  function computeProjectId(ev, list) {
+    if (!list || !list.length) return null;
+    const port = Number(ev.port) || 0;
+    let cands = port > 0 ? list.filter((p) => Number(p.port) === port) : [];
+    if (!cands.length) cands = list;
+    const key = String(ev.src || '') + '|' + String(ev.dst || '') + '|' + port + '|' + String(ev.svc || '') + '|' + String(ev.cat || '');
+    return cands[stableHash(key) % cands.length].id;
+  }
+  function projectIdOf(ev) {
+    if (!ev) return null;
+    const list = activeProjects();
+    if (!list.length) return null;
+    if (ev.pid && projectById(ev.pid, list)) return ev.pid;
+    return computeProjectId(ev, list);
+  }
+  function assignAllProjectIds() {
+    const list = activeProjects();
+    events.forEach((ev) => { ev.pid = computeProjectId(ev, list); });
+  }
+  function projectSummaryCounts() {
+    const list = activeProjects();
+    const c = { total: list.length, protected: 0, watch: 0, attention: 0 };
+    list.forEach((p) => {
+      if (p.status === 'watch') c.watch++;
+      else if (p.status === 'attention') c.attention++;
+      else c.protected++;
+    });
+    return c;
+  }
+  function projectSummaryText() {
+    const c = projectSummaryCounts();
+    return '등록 프로젝트 ' + c.total + '개 중 ' + c.protected + '개 보호 중 · 점검 필요 ' + c.attention + '건';
+  }
+  function projectStatsOf(pid) {
+    const s = { total: 0, blocked: 0, threat: 0, ids: 0 };
+    events.forEach((ev) => {
+      if (projectIdOf(ev) !== pid) return;
+      s.total++;
+      if (ev.cat === 'blocked') s.blocked++;
+      else if (ev.cat === 'threat') s.threat++;
+      else if (ev.cat === 'ids') s.ids++;
+    });
+    return s;
+  }
+  function projectStatsHtml(s) {
+    return '대상 흐름 <b>' + fmtInt(s.total) + '</b> · 차단 <b>' + fmtInt(s.blocked) + '</b> · 통과 위협 <b>' + fmtInt(s.threat) + '</b> · IPS <b>' + fmtInt(s.ids) + '</b>';
+  }
+  function showProjectToast(msg) {
+    const t = $('#projectToast');
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(projectToastTimer);
+    projectToastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  }
+  function protoLabel(p) { return String(p || 'https').toUpperCase(); }
+
+  function renderProjectSummary() {
+    const box = $('#projectSummary');
+    if (!box) return;
+    const c = projectSummaryCounts();
+    const snap = state.snapshotView;
+    box.innerHTML =
+      '<span class="ps-chip is-total">등록 프로젝트 <b>' + c.total + '</b>개</span>' +
+      '<span class="ps-chip is-protected">보호 중 <b>' + c.protected + '</b></span>' +
+      '<span class="ps-chip is-watch">집중 감시 <b>' + c.watch + '</b></span>' +
+      '<span class="ps-chip is-attention">점검 필요 <b>' + c.attention + '</b></span>' +
+      '<span class="ps-summary-text" id="projectSummaryText">' + escapeHtml(projectSummaryText()) + '</span>' +
+      (snap ? '<span class="ps-chip is-snap">📸 스냅샷 시점 프로젝트</span>' : '');
+    const hp = $('#hpProjects');
+    if (hp) hp.textContent = c.total + '개 · 보호 ' + c.protected;
+    const note = $('#projectFilterNote');
+    if (note) {
+      if (state.project !== 'all') {
+        const p = projectById(state.project);
+        const s = projectStatsOf(state.project);
+        note.hidden = false;
+        note.innerHTML = '<span class="pfn-label">관제 필터 적용 중</span><b>' + escapeHtml(p ? p.name : state.project) + '</b><span class="pfn-count">대상 흐름 ' + fmtInt(s.total) + '건</span>' +
+          '<button class="btn btn-ghost btn-sm" type="button" data-pact="clearFilter">필터 해제</button>';
+      } else {
+        note.hidden = true;
+        note.innerHTML = '';
+      }
+    }
+    const addBtn = $('#projAddBtn'); if (addBtn) addBtn.disabled = !!snap;
+    const resetBtn = $('#projResetBtn'); if (resetBtn) resetBtn.disabled = !!snap;
+  }
+
+  function projectCardHtml(p) {
+    const st = PROJECT_STATUS[p.status] || PROJECT_STATUS.protected;
+    const active = state.project === p.id;
+    const snap = !!state.snapshotView;
+    const stats = projectStatsOf(p.id);
+    const layers = (p.layers || []).map((k) => '<span class="pc-layer is-' + escapeHtml(k) + '">' + escapeHtml(layerLabel(k)) + '</span>').join('');
+    const opts = Object.keys(PROJECT_STATUS).map((k) =>
+      '<option value="' + k + '"' + (p.status === k ? ' selected' : '') + '>' + PROJECT_STATUS[k].label + ' (' + PROJECT_STATUS[k].en + ')</option>').join('');
+    const delPending = pendingProjectDelete === p.id;
+    return '<article class="project-card ' + st.cls + (active ? ' is-filtered' : '') + '" data-pid="' + escapeHtml(p.id) + '" data-status="' + escapeHtml(p.status) + '">' +
+      '<button class="pc-main" type="button" data-pact="filter" data-pid="' + escapeHtml(p.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+        '<span class="pc-top"><span class="pc-status ' + st.cls + '">' + st.label + ' <small>' + st.en + '</small></span><span class="pc-port">' + escapeHtml(protoLabel(p.proto)) + ' · ' + p.port + '</span></span>' +
+        '<span class="pc-name">' + escapeHtml(p.name) + '</span>' +
+        '<span class="pc-endpoint">' + escapeHtml(p.endpoint) + '</span>' +
+        (p.note ? '<span class="pc-note">' + escapeHtml(p.note) + '</span>' : '') +
+        '<span class="pc-layers">' + layers + '</span>' +
+        '<span class="pc-stats" data-pid="' + escapeHtml(p.id) + '">' + projectStatsHtml(stats) + '</span>' +
+      '</button>' +
+      '<div class="pc-actions">' +
+        '<label class="sr-only" for="psel-' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + ' 보호 상태</label>' +
+        '<select class="field pc-status-sel" id="psel-' + escapeHtml(p.id) + '" data-pact="status" data-pid="' + escapeHtml(p.id) + '"' + (snap ? ' disabled' : '') + '>' + opts + '</select>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-pact="edit" data-pid="' + escapeHtml(p.id) + '"' + (snap ? ' disabled' : '') + '>편집</button>' +
+        '<button class="btn btn-ghost btn-sm' + (delPending ? ' is-danger' : '') + '" type="button" data-pact="delete" data-pid="' + escapeHtml(p.id) + '"' + (snap ? ' disabled' : '') + '>' + (delPending ? '삭제 확인' : '삭제') + '</button>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function renderProjects() {
+    const grid = $('#projectGrid');
+    if (!grid) return;
+    const list = activeProjects();
+    if (state.project !== 'all' && !projectById(state.project)) state.project = 'all';
+    renderProjectSummary();
+    if (!list.length) {
+      grid.innerHTML = '<div class="project-empty">등록된 프로젝트가 없습니다. <b>프로젝트 추가</b>로 새 프로젝트를 등록하거나 <b>기본값 초기화</b>로 9개 기본 프로젝트를 되돌리세요.</div>';
+      return;
+    }
+    grid.innerHTML = list.map(projectCardHtml).join('');
+  }
+
+  function refreshProjectStats() {
+    const list = activeProjects();
+    if (!list.length) return;
+    const stats = {};
+    events.forEach((ev) => {
+      const pid = projectIdOf(ev);
+      if (!pid) return;
+      const s = stats[pid] || (stats[pid] = { total: 0, blocked: 0, threat: 0, ids: 0 });
+      s.total++;
+      if (ev.cat === 'blocked') s.blocked++;
+      else if (ev.cat === 'threat') s.threat++;
+      else if (ev.cat === 'ids') s.ids++;
+    });
+    $$('#projectGrid .pc-stats').forEach((el) => {
+      const s = stats[el.dataset.pid] || { total: 0, blocked: 0, threat: 0, ids: 0 };
+      el.innerHTML = projectStatsHtml(s);
+    });
+    if (state.project !== 'all') {
+      const cnt = $('#projectFilterNote .pfn-count');
+      if (cnt) cnt.textContent = '대상 흐름 ' + fmtInt((stats[state.project] || { total: 0 }).total) + '건';
+    }
+  }
+
+  function slugifyProject(s) {
+    return String(s || '').toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[^a-z0-9가-힣]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'project';
+  }
+  function newProjectId(base) {
+    const root = slugifyProject(base);
+    let id = root; let n = 2;
+    while (projectById(id, projectsRegistry)) { id = root + '-' + n; n++; }
+    return id;
+  }
+  function closeProjectForm() {
+    projectEditingId = null;
+    const f = $('#projectForm');
+    if (f) f.hidden = true;
+    const msg = $('#projFormMsg'); if (msg) { msg.hidden = true; msg.textContent = ''; }
+  }
+  function openProjectForm(pid) {
+    if (state.snapshotView) { showProjectToast('스냅샷 보기 중에는 프로젝트를 수정할 수 없어요 — 실시간으로 복귀한 뒤 하세요.'); return; }
+    const f = $('#projectForm');
+    if (!f) return;
+    const p = pid ? projectById(pid) : null;
+    if (pid && !p) return;
+    if (p && !projectById(p.id, projectsRegistry)) { showProjectToast('스냅샷 시점 프로젝트는 편집할 수 없어요.'); return; }
+    projectEditingId = p ? p.id : null;
+    const title = $('#projFormTitle');
+    if (title) title.textContent = p ? ('프로젝트 편집 — ' + p.name) : '새 프로젝트 등록';
+    $('#projName').value = p ? p.name : '';
+    $('#projEndpoint').value = p ? p.endpoint : '';
+    $('#projPort').value = p ? String(p.port) : '443';
+    $('#projProto').value = p ? p.proto : 'https';
+    $('#projNote').value = p ? (p.note || '') : '';
+    const layers = p ? (p.layers || []) : ['firewall', 'ips'];
+    $$('#projLayerChecks input[name="projLayer"]').forEach((c) => { c.checked = layers.indexOf(c.value) >= 0; });
+    const msg = $('#projFormMsg'); if (msg) { msg.hidden = true; msg.textContent = ''; }
+    f.hidden = false;
+    const nameEl = $('#projName');
+    if (nameEl) setTimeout(() => { try { nameEl.focus(); } catch (e) {} }, 0);
+    try { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+  }
+  function submitProjectForm(e) {
+    if (e) e.preventDefault();
+    if (state.snapshotView) return;
+    const name = ($('#projName').value || '').trim().slice(0, 60);
+    const endpoint = ($('#projEndpoint').value || '').trim().slice(0, 120);
+    const port = parseInt($('#projPort').value, 10);
+    const proto = PROJECT_PROTOS.indexOf($('#projProto').value) >= 0 ? $('#projProto').value : 'https';
+    const note = ($('#projNote').value || '').trim().slice(0, 100);
+    const layers = $$('#projLayerChecks input[name="projLayer"]:checked').map((x) => x.value);
+    const msg = $('#projFormMsg');
+    const fail = (t) => { if (msg) { msg.hidden = false; msg.textContent = t; } };
+    if (!name) return fail('프로젝트명을 입력하세요.');
+    if (!endpoint) return fail('도메인 또는 엔드포인트를 입력하세요.');
+    if (!(port >= 1 && port <= 65535)) return fail('포트는 1~65535 사이 숫자로 입력하세요.');
+    if (!layers.length) return fail('담당 보호 계층을 하나 이상 선택하세요.');
+    const dup = projectsRegistry.find((p) => p.id !== projectEditingId && p.name.toLowerCase() === name.toLowerCase());
+    if (dup) return fail('같은 이름의 프로젝트가 이미 있습니다.');
+    if (projectEditingId) {
+      const p = projectById(projectEditingId, projectsRegistry);
+      if (!p) return fail('편집할 프로젝트를 찾지 못했습니다.');
+      p.name = name; p.endpoint = endpoint; p.port = Math.round(port); p.proto = proto; p.note = note; p.layers = layers;
+      saveProjects();
+      assignAllProjectIds();
+      closeProjectForm();
+      renderProjects(); refreshAll();
+      showProjectToast('프로젝트를 수정했어요 — ' + name);
+      return;
+    }
+    const p = { id: newProjectId(endpoint || name), name: name, endpoint: endpoint, port: Math.round(port), proto: proto, layers: layers, status: 'protected', note: note };
+    projectsRegistry.push(p);
+    saveProjects();
+    assignAllProjectIds();
+    closeProjectForm();
+    renderProjects(); refreshAll();
+    showProjectToast('프로젝트를 등록했어요 — ' + name + ' (보호 중)');
+  }
+  function setProjectStatus(pid, status) {
+    if (state.snapshotView) return;
+    if (!PROJECT_STATUS[status]) return;
+    const p = projectById(pid, projectsRegistry);
+    if (!p) return;
+    p.status = status;
+    saveProjects();
+    renderProjects(); renderCrew(); renderJournal(true);
+    showProjectToast(p.name + ' → ' + PROJECT_STATUS[status].label);
+  }
+  function toggleProjectFilter(pid) {
+    if (!pid) return;
+    if (state.project === pid) state.project = 'all';
+    else {
+      if (!projectById(pid)) return;
+      state.project = pid;
+    }
+    renderProjects();
+    refreshAll();
+  }
+  function clearProjectFilter() {
+    state.project = 'all';
+    renderProjects();
+    refreshAll();
+  }
+  function deleteProject(pid) {
+    if (state.snapshotView) return;
+    const p = projectById(pid, projectsRegistry);
+    if (!p) return;
+    if (pendingProjectDelete !== pid) {
+      pendingProjectDelete = pid;
+      clearTimeout(pendingProjectDeleteTimer);
+      pendingProjectDeleteTimer = setTimeout(() => { pendingProjectDelete = null; renderProjects(); }, 3500);
+      renderProjects();
+      return;
+    }
+    pendingProjectDelete = null;
+    clearTimeout(pendingProjectDeleteTimer);
+    projectsRegistry = projectsRegistry.filter((x) => x.id !== pid);
+    if (state.project === pid) state.project = 'all';
+    saveProjects();
+    assignAllProjectIds();
+    renderProjects(); refreshAll();
+    showProjectToast('프로젝트를 삭제했어요 — ' + p.name);
+  }
+  function resetProjects() {
+    if (state.snapshotView) return;
+    try { localStorage.removeItem(LS_PROJECTS); } catch (e) { /* noop */ }
+    projectsRegistry = cloneProjectList(BASE_PROJECTS);
+    state.project = 'all';
+    pendingProjectDelete = null;
+    closeProjectForm();
+    assignAllProjectIds();
+    renderProjects(); refreshAll();
+    showProjectToast('프로젝트 레지스트리를 기본값 9개로 되돌렸어요');
+  }
+
+  function bindV4() {
+    const addBtn = $('#projAddBtn'); if (addBtn) addBtn.addEventListener('click', () => openProjectForm(null));
+    const resetBtn = $('#projResetBtn'); if (resetBtn) resetBtn.addEventListener('click', resetProjects);
+    const form = $('#projectForm');
+    if (form) {
+      form.addEventListener('submit', submitProjectForm);
+      const cancel = $('#projCancelBtn'); if (cancel) cancel.addEventListener('click', closeProjectForm);
+    }
+    const grid = $('#projectGrid');
+    if (grid) {
+      grid.addEventListener('click', (e) => {
+        const act = e.target.closest('[data-pact]');
+        if (act) {
+          const kind = act.dataset.pact;
+          if (kind === 'filter') { toggleProjectFilter(act.dataset.pid); return; }
+          if (kind === 'edit') { openProjectForm(act.dataset.pid); return; }
+          if (kind === 'delete') { deleteProject(act.dataset.pid); return; }
+        }
+        const card = e.target.closest('.project-card');
+        if (card && !e.target.closest('.pc-actions')) toggleProjectFilter(card.dataset.pid);
+      });
+      grid.addEventListener('change', (e) => {
+        const sel = e.target.closest('select[data-pact="status"]');
+        if (sel) setProjectStatus(sel.dataset.pid, sel.value);
+      });
+    }
+    const note = $('#projectFilterNote');
+    if (note) note.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pact="clearFilter"]');
+      if (b) clearProjectFilter();
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
   // 16. 실서버 연결 (브리지 / 직접)
   // ─────────────────────────────────────────────────────────────────────────
   const SS_KEY = 'fwmap_conn_v1';
@@ -2164,6 +2621,7 @@
     renderJournal(true);
     renderGates();
     renderReplay();
+    renderProjects();
   }
 
   function exitLiveMode() {
@@ -2172,6 +2630,7 @@
     state.selectedId = null; state.selectedProvince = null;
     // 데모 데이터 재시드
     resetDemo();
+    assignAllProjectIds();
     $('#modeBadge').classList.remove('is-live');
     $('#modeBadgeText').textContent = '데모 모드';
     $('#hpMode').textContent = '데모 (합성 데이터)';
@@ -2205,6 +2664,7 @@
       if (seen.has(key)) return;
       seen.add(key);
       r.fresh = true;
+      r.pid = computeProjectId(r, activeProjects());
       events.push(r); added++;
     });
     events.sort((a, b) => b.ts - a.ts);
@@ -2393,7 +2853,9 @@
   }
 
   function init() {
+    loadProjects();
     seed();
+    assignAllProjectIds();
     loadTriageRecords();
     loadSnapshots();
     Object.assign(delta, { flows: 8, blocked: 14, geoBlocked: 11, suricata: 2, crowdsec: 1, threatIps: 1 });
@@ -2405,6 +2867,7 @@
     bindModal();
     bindSpecial();
     bindV3();
+    bindV4();
     updateLivePills();
     updateLegend();
     $('#hpSync').textContent = fmtTime(Date.now());
@@ -2419,6 +2882,7 @@
     renderDetail();
     renderTriage();
     renderSnapList();
+    renderProjects();
     updateSnapshotBanner();
     renderCrew();
     renderJournal(true);

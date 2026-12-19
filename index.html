@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Firewall Map+ Archive Edition — OPNsense 보안 관제 대시보드</title>
-<meta name="description" content="OPNsense 방화벽의 GeoIP 차단·Suricata IDS·CrowdSec 탐지·실시간 차단 로그를 세계 지도와 대한민국 지도 위에서 보는 보안 관제 대시보드. Archive Edition v3.0.0 — 관제 3인방(십이지파 프렌즈)·오늘의 보안 일지·Threats Triage(통과한 위협 먼저)·스냅샷 저장/복원·아크 색상 모드·Top Talkers 3탭·관제 게이트 12 (데모 모드 + 실서버 API 연결 가이드).">
+<title>Firewall Map+ Archive Edition v4.0.0 — OPNsense 보안 관제 대시보드</title>
+<meta name="description" content="OPNsense 방화벽의 GeoIP 차단·Suricata IDS·CrowdSec 탐지·실시간 차단 로그를 세계 지도와 대한민국 지도 위에서 보는 보안 관제 대시보드. Archive Edition v4.0.0 — 우리 프로젝트 등록·보호 관제(9개 기본 레지스트리·추가/편집/삭제/보호 상태)·관제 3인방(십이지파 프렌즈)·오늘의 보안 일지·Threats Triage(통과한 위협 먼저)·스냅샷 저장/복원·아크 색상 모드·Top Talkers 3탭·관제 게이트 12 (데모 모드 + 실서버 API 연결 가이드).">
 <meta name="theme-color" content="#050915">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050a18'/%3E%3Cpath d='M16 3l10 4v8c0 6.2-4.2 10.9-10 13-5.8-2.1-10-6.8-10-13V7z' fill='none' stroke='%234fd8ff' stroke-width='2'/%3E%3Ccircle cx='16' cy='15' r='3' fill='%234fd8ff'/%3E%3C/svg%3E">
@@ -46,6 +46,7 @@
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 20V5M6 5.5h10.5l-2 3.5 2 3.5H6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 5.5h14v10.5l-5 4H5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M14.5 20v-4h4.5M8.5 9.5h7M8.5 12.5h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
     <symbol id="i-snap" viewBox="0 0 24 24"><path d="M12 3.5l8 4.2v8.6l-8 4.2-8-4.2V7.7z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8.8 12.2l2.3 2.3 4.2-4.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </defs>
 </svg>
 
@@ -65,6 +66,7 @@
       </span>
     </a>
     <nav class="topnav" aria-label="섹션 이동">
+      <a href="#projects">우리 프로젝트</a>
       <a href="#crew">관제 3인방</a>
       <a href="#journal">관제 일지</a>
       <a href="#triage">위협 분류</a>
@@ -73,7 +75,6 @@
       <a href="#geoip">GeoIP 차단</a>
       <a href="#logs">차단 로그</a>
       <a href="#gates">게이트 12</a>
-      <a href="#api">API 연결</a>
     </nav>
     <div class="topbar-right">
       <span class="mode-badge" id="modeBadge" title="현재 데이터 모드"><span class="dot" aria-hidden="true"></span><span id="modeBadgeText">데모 모드</span></span>
@@ -101,10 +102,10 @@
   <section class="hero" id="top" aria-labelledby="hero-title">
     <div class="wrap hero-grid">
       <div>
-        <p class="edition-line"><span class="edition-tag">Archive Edition · v3.0.0</span><span class="edition-name">기록으로 남기는 방화벽 — 우리만의 특별판</span></p>
+        <p class="edition-line"><span class="edition-tag">Archive Edition · v4.0.0</span><span class="edition-name">기록으로 남기는 방화벽 — 우리만의 특별판</span></p>
         <p class="eyebrow">OPNsense · Firewall Map+ · Security Operations</p>
         <h1 id="hero-title">방화벽의 모든 연결을, <em>한 장의 지도</em> 위에.</h1>
-        <p class="lede">GeoIP 국가 차단, Suricata IDS, CrowdSec이 실시간으로 막아낸 흐름을 세계 지도와 대한민국 지도 위에서 따라갑니다. 지금은 시연용 합성 데이터가 흐르는 <strong>데모 모드</strong>이고, OPNsense 실서버 API에 붙이면 같은 화면이 실제 로그로 채워집니다.</p>
+        <p class="lede">GeoIP 국가 차단, Suricata IDS, CrowdSec이 실시간으로 막아낸 흐름을 세계 지도와 대한민국 지도 위에서 따라갑니다. 지금은 시연용 합성 데이터가 흐르는 <strong>데모 모드</strong>이고, OPNsense 실서버 API에 붙이면 같은 화면이 실제 로그로 채워집니다. <strong>우리 프로젝트 9개</strong>를 등록해 프로젝트별 보호 상태와 그 프로젝트로 향하는 위협을 관제합니다.</p>
         <div class="hero-cta">
           <button class="btn btn-primary" id="heroApiBtn" type="button">
             <svg class="ico" aria-hidden="true"><use href="#i-link"/></svg>실서버 API 연결
@@ -118,6 +119,7 @@
           <li><span class="tick" aria-hidden="true"></span>지도 <strong>176</strong>개국 + 한국 <strong>17</strong>개 시도</li>
           <li><span class="tick" aria-hidden="true"></span>샘플링 <strong>2초</strong> · 외부 CDN <strong>0</strong></li>
           <li><span class="tick" aria-hidden="true"></span>특별판 <strong>관제 3인방</strong> · Threats Triage · 스냅샷 · 게이트 <strong>12</strong></li>
+          <li><span class="tick" aria-hidden="true"></span><strong>우리 프로젝트</strong> 등록·보호 관제 · 보호 계층 <strong>4종</strong></li>
         </ul>
       </div>
       <aside class="hero-panel" aria-label="관제 상태 요약">
@@ -130,6 +132,7 @@
         <div class="hp-row"><span class="k">CrowdSec</span><span class="v on">LAPI · 커뮤니티 블록리스트</span></div>
         <div class="hp-row"><span class="k">마지막 동기화</span><span class="v" id="hpSync">--:--:--</span></div>
         <div class="hp-row"><span class="k">관제 3인방</span><span class="v on">십이지파 프렌즈</span></div>
+        <div class="hp-row"><span class="k">등록 프로젝트</span><span class="v on" id="hpProjects">9개 · 보호 6</span></div>
         <div class="hp-row"><span class="k">미검토 통과 위협</span><span class="v" id="hpTriage">0건</span></div>
         <div class="hp-row"><span class="k">저장 스냅샷</span><span class="v" id="hpSnapshots">0건</span></div>
       </aside>
@@ -140,6 +143,82 @@
   <section class="section" aria-label="핵심 지표" style="padding-top:0">
     <div class="wrap">
       <div class="kpi-grid" id="kpiGrid"></div>
+    </div>
+  </section>
+
+  <!-- ── 우리 프로젝트 등록·보호 관제 (v4.0.0) ─────────────────────── -->
+  <section class="section" id="projects" aria-labelledby="projects-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Our Projects · Registry &amp; Protection</p>
+          <h2 id="projects-title">우리 프로젝트 등록 · 보호 관제</h2>
+        </div>
+        <p class="section-sub">창기님이 실제로 운영하는 <b>공개 프로젝트 9개</b>를 기본 등록해 두었습니다. 카드를 누르면 그 프로젝트로 향하는 위협만 위협 지도·Threats Triage·Top Talkers에 걸러 보여주고, <b>추가 · 편집 · 삭제 · 보호 상태 전환</b>은 이 브라우저 <code class="code-inline">localStorage(fwmap_projects_v1)</code>에 저장됩니다.</p>
+      </div>
+
+      <div class="project-summary" id="projectSummary" aria-live="polite"></div>
+
+      <div class="project-bar">
+        <div class="project-bar-left">
+          <button class="btn btn-primary btn-sm" id="projAddBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>프로젝트 추가</button>
+          <button class="btn btn-ghost btn-sm" id="projResetBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>기본값 초기화</button>
+        </div>
+        <div class="project-filter-note" id="projectFilterNote" aria-live="polite" hidden></div>
+      </div>
+
+      <form class="project-form card" id="projectForm" hidden novalidate>
+        <div class="project-form-head">
+          <h3 id="projFormTitle">새 프로젝트 등록</h3>
+          <p class="card-sub">도메인·엔드포인트와 포트를 등록하면 같은 포트로 들어오는 데모 위협이 이 프로젝트 대상으로 우선 배정됩니다.</p>
+        </div>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="projName">프로젝트명</label>
+            <input class="field" id="projName" type="text" maxlength="60" placeholder="예: voice-aml-desk" autocomplete="off">
+          </div>
+          <div class="form-field">
+            <label for="projEndpoint">도메인 / 엔드포인트</label>
+            <input class="field" id="projEndpoint" type="text" maxlength="120" placeholder="예: changgi.archives.ai.kr" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="form-field">
+            <label for="projPort">포트</label>
+            <input class="field" id="projPort" type="number" min="1" max="65535" step="1" value="443" inputmode="numeric">
+          </div>
+          <div class="form-field">
+            <label for="projProto">프로토콜</label>
+            <select class="field" id="projProto">
+              <option value="https">HTTPS</option>
+              <option value="http">HTTP</option>
+              <option value="wss">WSS (WebSocket/TLS)</option>
+              <option value="tcp">TCP</option>
+              <option value="udp">UDP</option>
+            </select>
+          </div>
+          <div class="form-field full">
+            <label for="projNote">설명 (선택)</label>
+            <input class="field" id="projNote" type="text" maxlength="100" placeholder="예: Twilio 통화 감독관 · Render HTTPS/WSS" autocomplete="off">
+          </div>
+          <fieldset class="form-field full proj-layers-field">
+            <legend>담당 보호 계층</legend>
+            <div class="proj-layer-checks" id="projLayerChecks">
+              <label class="radio-pill"><input type="checkbox" name="projLayer" value="firewall" checked>방화벽 규칙</label>
+              <label class="radio-pill"><input type="checkbox" name="projLayer" value="ips" checked>Suricata IPS</label>
+              <label class="radio-pill"><input type="checkbox" name="projLayer" value="nextsast">NextSAST</label>
+              <label class="radio-pill"><input type="checkbox" name="projLayer" value="zeroleak">Zero-Leak</label>
+            </div>
+          </fieldset>
+        </div>
+        <p class="proj-form-msg" id="projFormMsg" role="alert" hidden></p>
+        <div class="form-actions">
+          <button class="btn btn-primary btn-sm" id="projSaveBtn" type="submit">저장</button>
+          <button class="btn btn-ghost btn-sm" id="projCancelBtn" type="button">취소</button>
+        </div>
+      </form>
+
+      <div class="project-grid" id="projectGrid"></div>
+      <div class="demo-note">데모 모드의 프로젝트 배정은 합성 로직입니다 — 포트가 일치하는 프로젝트에 우선 배정하고, 없으면 등록 프로젝트에 안정 해시로 배정합니다. 실서버(LIVE)도 같은 규칙으로 대상 포트를 봅니다. 입력한 내용은 이 브라우저에만 저장되며 외부로 전송되지 않습니다.</div>
+      <div class="toast" id="projectToast" role="status" aria-live="polite" hidden></div>
     </div>
   </section>
 
@@ -262,7 +341,7 @@
           <p class="eyebrow">Threats Triage · Passed / Reached Host</p>
           <h2 id="triage-title">Threats Triage — 통과한 위협 먼저</h2>
         </div>
-        <p class="section-sub">방화벽이 허용한 흐름 중 <b>위협 목록</b>·<b>IDS</b>에 걸린 위협을 먼저 보여줍니다. <b>검토 완료</b> · <b>무시</b> · <b>메모 추가</b> · <b>Watchlist 표시</b>는 이 브라우저의 <code class="code-inline">localStorage</code>에 저장되어 새로고침 후에도 유지됩니다.</p>
+        <p class="section-sub">방화벽이 허용한 흐름 중 <b>위협 목록</b>·<b>IDS</b>에 걸린 위협을 먼저 보여줍니다. 항목마다 <b>어느 프로젝트로 향하는 위협인지</b> 표시하고, 프로젝트 카드를 누르면 그 프로젝트 대상 위협만 걸러 보여줍니다. <b>검토 완료</b> · <b>무시</b> · <b>메모 추가</b> · <b>Watchlist 표시</b>는 이 브라우저의 <code class="code-inline">localStorage</code>에 저장되어 새로고침 후에도 유지됩니다.</p>
       </div>
 
       <div class="card triage-card">
@@ -418,7 +497,7 @@
           <p class="eyebrow">Saved Map Document · Snapshot</p>
           <h2 id="snapshots-title">스냅샷 저장 · 복원</h2>
         </div>
-        <p class="section-sub">지금 이 순간의 <b>흐름 · KPI · 필터 · Triage 상태</b>를 JSON 스냅샷으로 저장합니다. 최대 <b>10건</b>을 <code class="code-inline">localStorage</code>에 보관하고, 저장한 스냅샷은 <b>불러오기(스냅샷 보기 모드)</b> 또는 <b>JSON 다운로드</b>로 다시 볼 수 있습니다.</p>
+        <p class="section-sub">지금 이 순간의 <b>흐름 · KPI · 필터 · Triage 상태 · 등록 프로젝트</b>를 JSON 스냅샷(v4.0.0 스키마)으로 저장합니다. 최대 <b>10건</b>을 <code class="code-inline">localStorage</code>에 보관하고, 저장한 스냅샷은 <b>불러오기(스냅샷 보기 모드)</b> 또는 <b>JSON 다운로드</b>로 다시 볼 수 있습니다.</p>
       </div>
 
       <div class="card snap-card">
@@ -616,7 +695,7 @@
           <p class="eyebrow">Control Gates · FWG-01 ~ FWG-12</p>
           <h2 id="gates-title">관제 게이트 12</h2>
         </div>
-        <p class="section-sub">이 화면이 실제로 지키는 것 12가지를 우리식 게이트 표기(FWG-01~FWG-12)로 적었습니다. 판정은 이 페이지의 실시간 상태와 QA·design-17 실측으로 확인된 사실만 담았습니다. (v3.0.0 — Threats Triage·스냅샷·색상 모드·Top Talkers 3탭 반영)</p>
+        <p class="section-sub">이 화면이 실제로 지키는 것 12가지를 우리식 게이트 표기(FWG-01~FWG-12)로 적었습니다. 판정은 이 페이지의 실시간 상태와 QA·design-17 실측으로 확인된 사실만 담았습니다. (v4.0.0 — 우리 프로젝트 등록·보호 관제 반영 · v3.0.0 Threats Triage·스냅샷·색상 모드·Top Talkers 3탭 유지)</p>
       </div>
 
       <div class="gate-summary" id="gateSummary" aria-live="polite"></div>
@@ -726,8 +805,8 @@ node tools/opnsense-bridge.mjs</code></pre>
           <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0d1730" stroke="#22345c"/><path d="M20 6.5l11 4.4v7.6c0 6.3-4.5 11.2-11 13.5-6.5-2.3-11-7.2-11-13.5v-7.6z" fill="none" stroke="#4fd8ff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="20" cy="18.5" r="3.4" fill="#4fd8ff"/></svg>
           Firewall Map+
         </div>
-        <p style="margin-top:10px">OPNsense의 GeoIP 차단·Suricata IDS·CrowdSec·방화벽 로그를 한 화면에서 보는 보안 관제 대시보드입니다. 기록으로 남기는 우리만의 특별판 <b>Archive Edition</b> — 관제 3인방(십이지파 프렌즈: 갓·피클, 베냐민·푸름이, 르우벤·호롱이)·오늘의 보안 일지·Threats Triage(통과한 위협 먼저)·스냅샷 저장/복원·아크 색상 모드·Top Talkers 3탭·관제 게이트 12·24시간 타임라인 리플레이를 담았습니다. <a href="https://github.com/claudioguareschi/opnsense-dashboard-plus" target="_blank" rel="noopener noreferrer">opnsense-dashboard-plus</a>의 Firewall Map+에서 영감을 받아 독립적으로 구현했습니다.</p>
-        <p class="footer-meta" style="margin-top:10px">버전 v3.0.0 · Archive Edition · 2026-12-19 빌드</p>
+        <p style="margin-top:10px">OPNsense의 GeoIP 차단·Suricata IDS·CrowdSec·방화벽 로그를 한 화면에서 보는 보안 관제 대시보드입니다. 기록으로 남기는 우리만의 특별판 <b>Archive Edition</b> — <b>우리 프로젝트 등록·보호 관제</b>(9개 기본 레지스트리·추가/편집/삭제·보호 상태 전환·프로젝트별 위협 필터)·관제 3인방(십이지파 프렌즈: 갓·피클, 베냐민·푸름이, 르우벤·호롱이)·오늘의 보안 일지·Threats Triage(통과한 위협 먼저)·스냅샷 저장/복원·아크 색상 모드·Top Talkers 3탭·관제 게이트 12·24시간 타임라인 리플레이를 담았습니다. <a href="https://github.com/claudioguareschi/opnsense-dashboard-plus" target="_blank" rel="noopener noreferrer">opnsense-dashboard-plus</a>의 Firewall Map+에서 영감을 받아 독립적으로 구현했습니다.</p>
+        <p class="footer-meta" style="margin-top:10px">버전 v4.0.0 · Archive Edition · 2026-12-19 빌드</p>
       </div>
       <div class="footer-col">
         <h2>자료 · 링크</h2>
@@ -747,7 +826,7 @@ node tools/opnsense-bridge.mjs</code></pre>
       </div>
     </div>
     <div class="footer-bottom">
-      <span>Firewall Map+ Archive Edition v3.0.0 · 관제 3인방(십이지파 프렌즈) · Threats Triage · 스냅샷 · 관제 게이트 12</span>
+      <span>Firewall Map+ Archive Edition v4.0.0 · 우리 프로젝트 등록·보호 관제 · 관제 3인방(십이지파 프렌즈) · Threats Triage · 스냅샷 · 관제 게이트 12</span>
       <span>데모 모드 · 실서버 연결은 상단 “API 연결”에서</span>
     </div>
   </div>
