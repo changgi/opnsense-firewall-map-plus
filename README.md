@@ -3,7 +3,7 @@
 OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 차단 현황, Suricata IDS · CrowdSec 탐지, 실시간 차단 로그를 한 화면에서 보는 **정적 웹 대시보드**입니다.
 외부 CDN·외부 폰트·프레임워크 **0** — HTML/CSS/JS와 인라인 SVG 지도만으로 동작합니다.
 
-**Archive Edition (v3.0.0) — 기록으로 남기는 방화벽, 우리만의 특별판**: 관제 3인방(십이지파 프렌즈 — 피클(갓·하트콩)·푸름이(베냐민·네모콩)·호롱이(르우벤·방울콩)) · 오늘의 보안 일지(복사 · .md 다운로드) · **Threats Triage(통과한 위협 먼저)** · **스냅샷 저장/복원** · **아크 색상 모드** · **Top Talkers 3탭** · 관제 게이트 12(FWG-01~FWG-12) · 24시간 타임라인 리플레이 · 우리 보안 스택.
+**Archive Edition (v4.0.0) — 기록으로 남기는 방화벽, 우리만의 특별판**: **우리 프로젝트 등록·보호 관제** (공개 프로젝트 9개 기본 레지스트리 · 추가/편집/삭제 · 보호 상태 Protected/Watch/Attention · 프로젝트별 위협 필터 · `localStorage(fwmap_projects_v1)`) · 관제 3인방(십이지파 프렌즈 — 피클(갓·하트콩)·푸름이(베냐민·네모콩)·호롱이(르우벤·방울콩)) · 오늘의 보안 일지(복사 · .md 다운로드) · **Threats Triage(통과한 위협 먼저)** · **스냅샷 저장/복원(v4.0.0 스키마 — 등록 프로젝트 포함)** · **아크 색상 모드** · **Top Talkers 3탭** · 관제 게이트 12(FWG-01~FWG-12) · 24시간 타임라인 리플레이 · 우리 보안 스택.
 
 - 라이브: https://changgi.github.io/opnsense-firewall-map-plus/
 - 영감을 준 프로젝트: [claudioguareschi/opnsense-dashboard-plus](https://github.com/claudioguareschi/opnsense-dashboard-plus) (BSD-2-Clause) — 독립 구현이며 원본 코드를 포함하지 않습니다.
@@ -16,10 +16,11 @@ OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 �
 
 | 영역 | 내용 |
 |---|---|
+| **우리 프로젝트 등록·보호 관제 (v4.0.0)** | 공개 확인된 실제 프로젝트 **9개 기본 레지스트리** — 공식 포트폴리오(`changgi.archives.ai.kr`) · `archive-tools`(`korea.archives.ai.kr`) · `korea-archive-mcp` · `archive-bm-tools` · `voice-aml-desk`(Render) · `lecpage-qr-sync` · `NextSAST` · `Zero-Leak AI Guard` · `opnsense-firewall-map-plus`. 카드: 보호 상태(**보호 중 Protected / 집중 감시 Watch / 점검 필요 Attention**) · 포트/프로토콜 · 담당 보호 계층(방화벽 규칙 · Suricata IPS · NextSAST · Zero-Leak) · 프로젝트별 대상 흐름 수. **추가 · 편집 · 삭제(2단계 확인) · 보호 상태 전환 · 기본값 초기화** → `localStorage(fwmap_projects_v1)` 저장, 새로고침 후 유지. 카드를 누르면 그 프로젝트로 향하는 **위협 지도 · Threats Triage · 로그 · Top Talkers**만 필터링 |
 | **Firewall Map+** | 세계 지도(176개국) 위에 방화벽(서울)에서 오가는 연결을 아크로 표시. 초록=아웃바운드 허용, 주황=인바운드 허용, 빨강=차단, 크림슨=위협 통과, 앰버=IDS 경보. 2초 샘플링 시뮬레이션, 일시정지, 확대/축소 |
 | **대한민국 지도** | 17개 시도 경계(자연지리)를 탐지 건수로 히트맵 표시, 시도 클릭 → 상세 |
 | **쉬운 말 상세** | 점·선 클릭 → 판정 배지 + 한 문장 설명 + 출발지·ASN·서비스·규칙·엔진·전송량 표 |
-| **Top Talkers** | 3탭 — 내부 호스트(192.168.10.x) · 국가(스파크라인) · 네트워크(ASN), 행 클릭 → 해당 조건으로 지도 필터 |
+| **Top Talkers** | 3탭 — 내부 호스트(192.168.10.x) · 국가(스파크라인) · 네트워크(ASN), 행 클릭 → 해당 조건으로 지도 필터. 각 행에 **대상 프로젝트 연결 표시**(→ 프로젝트명) |
 | **GeoIP 차단 현황** | `FWMAP_GeoIP_BLOCK` 10개국(중국·홍콩·싱가포르·러시아·북한·베트남·인도네시아·루마니아·불가리아·몰도바) 차단 수·비중 막대, 클릭 → 필터 |
 | **Suricata / CrowdSec** | 최근 IDS 경보(심각도·시그니처·출발지)와 활성 CrowdSec 차단(시나리오·출처·기간) 피드 |
 | **실시간 차단 로그** | 필터 칩(차단·허용·경보·위협 통과) + 엔진 선택 + 검색 + 더 보기 + **CSV 내보내기**(UTF-8 BOM) |
@@ -28,8 +29,8 @@ OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 �
 | **접근성** | 키보드 포커스, 스킵 링크, `prefers-reduced-motion`, 44px 터치 타겟, WCAG AA 명도 대비, 모바일 390px 대응 |
 | **관제 3인방 (Archive Edition)** | 십이지파 프렌즈 3종을 인라인 SVG로 — 피클(갓·하트콩 · 안내) · 푸름이(베냐민·네모콩 · 관찰: 실제 수치 계산) · 호롱이(르우벤·방울콩 · 기록) + 지파 근거절(창세기 49장). 말풍선이 미검토 통과 위협 수·스냅샷 상태 반영 |
 | **오늘의 보안 일지 (Archive Edition)** | 현재 데이터로 자동 생성 — 날짜 · 오늘 차단 · 엔진별 분해 · 최다 차단 국가·비중 · 최다 Suricata 시그니처 · 추적 위협 IP · **미검토 통과 위협** · Threats Triage 행 · 지금 확인할 일. **복사**(클립보드+토스트) · **.md 다운로드**(Blob) |
-| **Threats Triage (v3.0.0)** | 통과한 위협(Passed / Reached Host, 기본) · 방화벽 차단 · IPS 드롭(Suricata) · 검토 완료 · 무시 5탭. 항목마다 피드/룰명 · 원격 IP(RFC 5737) · 내부 대상 호스트·포트 · 횟수 · 상태 배지 + **검토 완료 / 무시 / 메모 추가 / Watchlist 표시** → `localStorage` 저장, 새로고침 후 유지 |
-| **스냅샷 저장·복원 (v3.0.0)** | 📸 스냅샷 저장(상단 툴바 + 섹션, 메모 입력) → 흐름·KPI·필터·Triage 상태를 JSON으로 `localStorage` 최대 10건. 불러오기(스냅샷 보기 모드 — 상단 배너 + 실시간 복귀 버튼) · JSON 다운로드 |
+| **Threats Triage (v3.0.0 · v4.0.0 프로젝트 연결)** | 통과한 위협(Passed / Reached Host, 기본) · 방화벽 차단 · IPS 드롭(Suricata) · 검토 완료 · 무시 5탭. 항목마다 피드/룰명 · **대상 프로젝트 배지(📦)** · 원격 IP(RFC 5737) · 내부 대상 호스트·포트 · 횟수 · 상태 배지 + **검토 완료 / 무시 / 메모 추가 / Watchlist 표시** → `localStorage` 저장, 새로고침 후 유지. 프로젝트 필터 중에는 그 프로젝트 항목만 표시 |
+| **스냅샷 저장·복원 (v3.0.0 · v4.0.0 스키마)** | 📸 스냅샷 저장(상단 툴바 + 섹션, 메모 입력) → 흐름·KPI·필터·Triage 상태·**등록 프로젝트 목록/상태**를 `v4.0.0` JSON으로 `localStorage` 최대 10건. 불러오기(스냅샷 보기 모드 — 상단 배너 + 실시간 복귀 버튼, 스냅샷 시점 프로젝트 레지스트리 복원·읽기 전용) · JSON 다운로드 |
 | **아크 색상 모드 (v3.0.0)** | 지도 툴바 선택 — 인바운드/아웃바운드(기본) · 서비스/포트별 · 위협 심각도별 + 범례 전환 |
 | **관제 게이트 12 (Archive Edition)** | FWG-01~FWG-12 — GeoIP 10개국 · Suricata · CrowdSec · 로그+CSV · 2초 샘플링 · RFC 5737 표기 · 브리지 · 390px 넘침 0 · 44px 터치 · WCAG AA · 외부 CDN 0 · QA/design-17 — PASS와 근거 |
 | **24시간 타임라인 리플레이 (Archive Edition)** | 시간대별 차단 건수 막대 24칸 + 재생/일시정지 + 시간대 슬라이더 |
@@ -95,10 +96,11 @@ docs/
 - **참고**: Firewall Map+ / Dashboard Plus 아이디어는 [claudioguareschi/opnsense-dashboard-plus](https://github.com/claudioguareschi/opnsense-dashboard-plus) (BSD-2-Clause)에서 영감을 받았습니다. 이 저장소는 독립 구현이며 원본 코드·이미지를 포함하지 않습니다.
 - OPNsense · Suricata · CrowdSec은 각 소유자의 상표이며 이 대시보드는 OPNsense 공식 제품이 아닙니다.
 - **표시되는 모든 IP·ASN·기관명·로그는 시연용 합성 데이터**입니다. 실제 개인정보·비밀번호·실계정은 들어 있지 않습니다.
+- **프로젝트 레지스트리**는 공개 상태를 확인한(HTTP 200) 프로젝트 주소만 기본값으로 두었으며, 사용자가 추가한 프로젝트는 이 브라우저의 `localStorage(fwmap_projects_v1)`에만 저장되고 외부로 전송되지 않습니다. 데모 모드의 프로젝트 배정(포트 일치 우선 · 없으면 등록 프로젝트에 안정 해시)은 합성 로직입니다.
 
 ## 검수
 
-- Playwright 실검수 **86개 항목 ALL PASS** — 데스크톱 1920×1080 · 모바일 390×844 (가로 넘침 0, 콘솔 오류 0, 44px 터치 타겟 100%, 기존 기능 + v3.0.0 지파명·Threats Triage·스냅샷·아크 색상 모드·Top Talkers 3탭)
-- 디자인 17선 자동 감사 `design_17_audit.py`: **100.0 / 100 (A+)** — 명도 대비 800/800 · 44px 터치 104/104 (로컬·라이브)
-- 라이브 스모크: **56 / 56 PASS**
-- 버전: v3.0.0 Archive Edition (2026-12-19) · 코드 커밋 `8ebcb1b`
+- Playwright 실검수 **112개 항목 ALL PASS** — 데스크톱 1920×1080 · 모바일 390×844 (가로 넘침 0, 콘솔 오류 0, 44px 터치 타겟 100%, 기존 기능 + v3.0.0 지파명·Threats Triage·스냅샷·아크 색상 모드·Top Talkers 3탭 + v4.0.0 프로젝트 9개 레지스트리·추가/편집/삭제/초기화·보호 상태 전환·프로젝트 필터·Triage/Top Talkers/일지/3인방 연동·스냅샷 v4.0.0 프로젝트 저장/복원)
+- 디자인 17선 자동 감사 `design_17_audit.py`: **100.0 / 100 (A+)** — 명도 대비 942/942 · 44px 터치 142/142 (로컬·라이브)
+- 라이브 스모크: **69 / 69 PASS**
+- 버전: v4.0.0 Archive Edition (2026-12-19) · 코드 커밋 `097bf68`
