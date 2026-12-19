@@ -676,6 +676,7 @@ select.field { padding-right: 30px; appearance: none; background-image: linear-g
   background: var(--bg-2); border-left: 1px solid var(--line-soft); border-top: 1px solid var(--line-soft);
   transform: rotate(45deg);
 }
+.crew-verse { margin-top: 4px; font-size: 12.5px; color: var(--ink-mute); line-height: 1.45; }
 .crew-link {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 2px;
   font-size: 13.5px; font-weight: 700; color: var(--cyan);
@@ -693,7 +694,7 @@ select.field { padding-right: 30px; appearance: none; background-image: linear-g
 .journal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .jd-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13.5px; color: var(--ink-soft); font-weight: 600; }
 .jd-date b { color: var(--ink); font-size: 15.5px; }
-.jd-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; }
+.jd-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; }
 .jd-stat { background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; }
 .jd-stat dt { font-size: 12.5px; color: var(--ink-mute); font-weight: 600; }
 .jd-stat dd { margin: 2px 0 0; font-size: 13px; color: var(--ink-soft); }
@@ -803,6 +804,129 @@ select.field { padding-right: 30px; appearance: none; background-image: linear-g
 .stack-go { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 13px; font-weight: 700; color: var(--cyan); word-break: break-all; }
 .stack-go svg { width: 14px; height: 14px; flex: none; }
 
+/* ══ v3.0.0 — Threats Triage · 스냅샷 · 색상 모드 · Top Talkers 3탭 ════════ */
+
+/* 상단 툴바 스냅샷 버튼 */
+.topbar-snap { white-space: nowrap; }
+
+/* 스냅샷 보기 모드 배너 */
+.snapshot-banner {
+  position: sticky; top: var(--topbar-h); z-index: 45;
+  background: #0b1a33; border-bottom: 1px solid var(--cyan);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.snapshot-banner-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 8px; }
+.snapshot-banner-tag {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 8px;
+  background: var(--cyan); color: var(--cyan-ink); font-size: 12.5px; font-weight: 800; letter-spacing: .02em; white-space: nowrap;
+}
+.snapshot-banner-text { flex: 1 1 220px; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+
+/* Threats Triage */
+.triage-card { padding: 16px 18px 14px; }
+.triage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.triage-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.triage-tab {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 13px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-soft);
+  font-size: 13.5px; font-weight: 700; white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.triage-tab small { font-size: 11px; font-weight: 600; color: var(--ink-mute); }
+.triage-tab:hover { border-color: rgba(79, 216, 255, .55); color: var(--ink); }
+.triage-tab[aria-pressed="true"] { background: var(--cyan); border-color: var(--cyan); color: var(--cyan-ink); }
+.triage-tab[aria-pressed="true"] small { color: var(--cyan-ink); }
+.triage-n {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 6px;
+  border-radius: 999px; background: #0b1428; color: #eef4ff; font-size: 12px; font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.triage-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+.ts-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 10px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line-soft); font-size: 12.5px; color: var(--ink-soft); }
+.ts-chip b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.triage-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.triage-empty { padding: 18px 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--ink-soft); font-size: 14.5px; text-align: center; }
+.triage-item {
+  background: var(--bg-2); border: 1px solid var(--line-soft); border-left: 3px solid var(--line); border-radius: 12px; padding: 12px 14px;
+}
+.triage-item.cat-threat { border-left-color: var(--crimson); }
+.triage-item.cat-blocked { border-left-color: var(--red); }
+.triage-item.cat-ids { border-left-color: var(--amber); }
+.triage-item.is-reviewed { border-left-color: var(--green); }
+.triage-item.is-dismissed { border-left-color: var(--ink-mute); }
+.ti-main { min-width: 0; }
+.ti-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.ti-cat {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 800; letter-spacing: .02em; border: 1px solid var(--line);
+}
+.ti-cat.cat-threat { background: rgba(255, 107, 134, .2); color: var(--crimson); border-color: rgba(255, 107, 134, .5); }
+.ti-cat.cat-blocked { background: rgba(255, 138, 158, .16); color: var(--red); border-color: rgba(255, 138, 158, .42); }
+.ti-cat.cat-ids { background: rgba(255, 209, 102, .14); color: var(--amber); border-color: rgba(255, 209, 102, .42); }
+.ti-feed { font-size: 14.5px; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
+.ti-status {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 800; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-soft);
+}
+.ti-status.is-open { color: var(--ink-soft); }
+.ti-status.is-reviewed { color: var(--green); border-color: rgba(110, 231, 160, .5); }
+.ti-status.is-dismissed { color: var(--ink-mute); }
+.ti-watch {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 800; color: var(--amber); border: 1px solid rgba(255, 209, 102, .5); background: rgba(255, 209, 102, .12);
+}
+.ti-time { margin-left: auto; font-size: 12.5px; color: var(--ink-mute); font-variant-numeric: tabular-nums; }
+.ti-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; margin-top: 8px; font-size: 13.5px; color: var(--ink-soft); }
+.ti-grid span { min-width: 0; overflow-wrap: anywhere; }
+.ti-grid em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--ink-mute); margin-right: 6px; }
+.ti-grid b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.ti-ip { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .95em; }
+.ti-rule { margin-top: 6px; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.ti-memo { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); border-left: 3px solid var(--amber); font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.ti-snapnote { margin-top: 8px; font-size: 13px; color: var(--ink-mute); }
+.ti-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ti-actions .btn.is-watched { border-color: rgba(255, 209, 102, .6); color: var(--amber); }
+.triage-memo-editor { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.tme-target { font-size: 13px; font-weight: 700; color: var(--ink-soft); overflow-wrap: anywhere; }
+.tme-input { width: 100%; min-height: 64px; margin-top: 8px; padding: 8px 10px; resize: vertical; line-height: 1.5; font-family: inherit; }
+.tme-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.triage-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 12px; font-size: 13.5px; color: var(--ink-mute); }
+
+/* Top Talkers 3탭 */
+.talker-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.talker-tabs button {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg-2); color: var(--ink-soft); font-size: 12.5px; font-weight: 700; white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.talker-tabs button:hover { border-color: rgba(79, 216, 255, .5); color: var(--ink); }
+.talker-tabs button[aria-pressed="true"] { background: var(--cyan); border-color: var(--cyan); color: var(--cyan-ink); }
+.t-bar { display: block; width: 62px; height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.t-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, rgba(79, 216, 255, .75), rgba(110, 231, 160, .85)); transform-origin: left center; }
+
+/* 스냅샷 */
+.snap-card { padding: 16px 18px 14px; }
+.snap-capture { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.snap-memo-label { font-size: 13px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+.snap-memo { flex: 1 1 240px; min-width: 0; min-height: 44px; }
+.snap-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.snap-empty { padding: 16px 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--ink-soft); font-size: 14px; text-align: center; }
+.snap-item {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px;
+  padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg-2);
+}
+.snap-item.is-viewing { border-color: var(--cyan); box-shadow: 0 0 0 1px rgba(79, 216, 255, .35); }
+.snap-main { min-width: 0; flex: 1 1 280px; }
+.snap-title { font-size: 16px; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
+.snap-viewing-tag {
+  display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px;
+  background: var(--cyan); color: var(--cyan-ink); font-size: 11.5px; font-weight: 800; vertical-align: middle;
+}
+.snap-meta { margin-top: 2px; font-size: 12.5px; color: var(--ink-mute); font-variant-numeric: tabular-nums; }
+.snap-stats { margin-top: 4px; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.snap-stats b { color: var(--ink); }
+.snap-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* ── 애니메이션 ────────────────────────────────────────────────────────── */
 @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.72); opacity: .55; } }
 @keyframes ping { 0% { transform: scale(.7); opacity: .8; } 100% { transform: scale(2.1); opacity: 0; } }
@@ -874,6 +998,28 @@ select.field { padding-right: 30px; appearance: none; background-image: linear-g
   .kpi-spark { width: 56px; }
   .talker { grid-template-columns: 24px minmax(0, 1fr) 52px 40px; }
   .talker svg { width: 52px; }
+}
+
+/* ── v3.0.0 모바일 보정 ───────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .topbar-snap { display: none; }
+  .snapshot-banner-text { font-size: 13.5px; }
+  .triage-tabs { width: 100%; }
+  .triage-tab { padding: 0 11px; font-size: 13px; }
+  .triage-tab small { display: none; }
+  .triage-head { align-items: flex-start; }
+  .triage-card, .snap-card { padding: 12px 12px 12px; }
+  .ti-grid { grid-template-columns: minmax(0, 1fr); }
+  .ti-time { margin-left: 0; }
+  .ti-actions .btn-sm, .tme-actions .btn-sm { min-height: 44px; }
+  .talker-tabs button { min-height: 44px; padding: 0 12px; font-size: 13px; }
+  .snap-capture { align-items: stretch; }
+  .snap-memo-label { width: 100%; }
+  .snap-memo { flex: 1 1 100%; }
+  .snap-capture .btn { width: 100%; min-height: 48px; }
+  .snap-actions { width: 100%; }
+  .snap-actions .btn { flex: 1 1 auto; min-height: 44px; }
+  .snap-item { align-items: stretch; }
 }
 
 /* ── 모션 최소화 ───────────────────────────────────────────────────────── */

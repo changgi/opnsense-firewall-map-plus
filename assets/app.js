@@ -189,7 +189,14 @@
     logSearch: '',
     logLimit: 30,
     liveMode: false,
-    bridgeBase: null
+    bridgeBase: null,
+    // ── v3.0.0 ──
+    host: 'all',            // 내부 호스트 필터 (192.168.10.x)
+    asn: 'all',             // ASN 필터
+    arcColor: 'dir',        // dir | service | sev
+    talkerTab: 'country',   // host | country | asn
+    triageTab: 'passed',    // passed | blocked | ips | reviewed | dismissed
+    snapshotView: null      // 스냅샷 보기 모드일 때 스냅샷 객체
   };
 
   const events = [];          // 최신이 앞 (최대 300)
@@ -516,12 +523,25 @@
     return hay.indexOf(q) >= 0;
   }
 
+  // 내부 호스트(192.168.10.0/24) 판별 — src 또는 dst 가 내부 IP이면 그 호스트를 돌려준다
+  function internalHostOf(ev) {
+    const isInternal = (ip) => typeof ip === 'string' && ip.indexOf('192.168.10.') === 0;
+    let ip = null;
+    if (isInternal(ev.src)) ip = ev.src;
+    else if (isInternal(ev.dst)) ip = ev.dst;
+    if (!ip) return null;
+    const h = HOSTS.find((x) => x.ip === ip);
+    return { ip: ip, name: h ? h.name : '내부 호스트', role: h ? h.role : '' };
+  }
+
   function getFilteredEvents() {
     const q = state.search.trim().toLowerCase();
     return events.filter((ev) => {
       if (state.filter !== 'all' && ev.cat !== state.filter) return false;
       if (state.service !== 'all' && ev.svc !== state.service) return false;
       if (state.country !== 'all' && ev.iso !== state.country) return false;
+      if (state.host !== 'all') { const h = internalHostOf(ev); if (!h || h.ip !== state.host) return false; }
+      if (state.asn !== 'all' && ev.asn !== state.asn) return false;
       if (q && !matchesSearch(ev, q)) return false;
       return true;
     });
@@ -593,6 +613,50 @@
   const MAP_CAP = 46;
   const PRIORITY = { threat: 0, ids: 1, blocked: 2, inbound: 3, outbound: 4 };
 
+  // v3.0.0 — 아크 색상 모드 팔레트 (범례도 모드에 맞게 전환)
+  const SVC_ARC_COLORS = [
+    { k: 'ssh', label: 'SSH 22/tcp', color: '#ff8a9e' },
+    { k: 'https', label: 'HTTPS 443/tcp', color: '#6ee7a0' },
+    { k: 'http', label: 'HTTP 80/tcp', color: '#4fd8ff' },
+    { k: 'dns', label: 'DNS 53/udp', color: '#b3a5ff' },
+    { k: 'rdp', label: 'RDP 3389/tcp', color: '#ffb86b' },
+    { k: 'smb', label: 'SMB 445/tcp', color: '#ffd166' },
+    { k: 'other', label: '기타 포트', color: '#93a6cb' }
+  ];
+  const SEV_ARC_COLORS = [
+    { k: 'threat', label: '위협 통과', color: '#ff4d6d' },
+    { k: 'sev1', label: '심각 1', color: '#ff8a9e' },
+    { k: 'sev2', label: '주의 2', color: '#ffb86b' },
+    { k: 'sev3', label: '정보 3', color: '#ffd166' },
+    { k: 'normal', label: '일반(차단·허용)', color: '#64748b' }
+  ];
+  function svcArcColor(ev) {
+    const f = SVC_ARC_COLORS.find((s) => s.k === ev.svc);
+    return f ? f.color : '#93a6cb';
+  }
+  function sevArcColor(ev) {
+    if (ev.cat === 'threat') return '#ff4d6d';
+    if (ev.cat === 'ids') return ev.sev === 1 ? '#ff8a9e' : ev.sev === 2 ? '#ffb86b' : '#ffd166';
+    return '#64748b';
+  }
+  function updateLegend() {
+    const lg = $('#mapLegend');
+    if (!lg) return;
+    if (state.view === 'korea') {
+      lg.innerHTML = '<span><i class="lg-block"></i>시도별 국내 탐지</span><span><i class="lg-out"></i>방화벽(서울)로 향하는 차단</span>';
+      return;
+    }
+    if (state.arcColor === 'service') {
+      lg.innerHTML = SVC_ARC_COLORS.map((s) => '<span><i style="background:' + s.color + '"></i>' + s.label + '</span>').join('');
+      return;
+    }
+    if (state.arcColor === 'sev') {
+      lg.innerHTML = SEV_ARC_COLORS.map((s) => '<span><i style="background:' + s.color + '"></i>' + s.label + '</span>').join('');
+      return;
+    }
+    lg.innerHTML = '<span><i class="lg-out"></i>아웃바운드 허용</span><span><i class="lg-in"></i>인바운드 허용</span><span><i class="lg-block"></i>차단</span><span><i class="lg-threat"></i>위협 통과</span><span><i class="lg-ids"></i>IDS 경보</span>';
+  }
+
   function renderWorldMap() {
     const filtered = getFilteredEvents();
     const sorted = filtered.slice().sort((a, b) => (PRIORITY[a.cat] - PRIORITY[b.cat]) || (b.ts - a.ts));
@@ -617,20 +681,29 @@
     const [hx, hy] = projW(HOME.lat, HOME.lon);
     onMap.forEach((ev) => {
       const [rx, ry] = projW(ev.lat, ev.lon);
-      const cls = ev.cat === 'outbound' ? 'arc-out' : ev.cat === 'inbound' ? 'arc-in' : ev.cat === 'blocked' ? 'arc-block' : ev.cat === 'threat' ? 'arc-threat' : 'arc-ids';
+      const baseCls = ev.cat === 'outbound' ? 'arc-out' : ev.cat === 'inbound' ? 'arc-in' : ev.cat === 'blocked' ? 'arc-block' : ev.cat === 'threat' ? 'arc-threat' : 'arc-ids';
       const anim = ev.cat === 'outbound' || ev.cat === 'inbound' ? 'arc-flow' : 'arc-pulse';
       const sel = state.selectedId === ev.id ? ' is-hover' : '';
+      // v3.0.0: 아크 색상 모드 — dir(기본) | service(서비스/포트별) | sev(위협 심각도별)
+      let modeCls = baseCls;
+      let modeColor = null;
+      if (state.arcColor === 'service') { modeCls = 'arc-svc'; modeColor = svcArcColor(ev); }
+      else if (state.arcColor === 'sev') { modeCls = 'arc-sev'; modeColor = sevArcColor(ev); }
       const path = svgEl('path', {
         d: arcPath(hx, hy, rx, ry),
-        class: 'arc ' + cls + ' ' + anim + sel,
+        class: 'arc ' + modeCls + ' ' + anim + sel,
         'data-eid': ev.id,
+        'data-svc': ev.svc,
+        'data-cat': ev.cat,
         'stroke-width': ev.cat === 'threat' || ev.cat === 'ids' ? 1.8 : 1.3
       }, worldArcs);
+      if (modeColor) path.style.stroke = modeColor;
       svgEl('title', {}, path).textContent = ev.src + ' → ' + (ev.city || '');
       // 노드
       const g = svgEl('g', { class: 'node node-' + ev.cat + (state.selectedId === ev.id ? ' is-selected' : ''), 'data-eid': ev.id, tabindex: '0', role: 'img', 'aria-label': ev.src + ' ' + ev.countryName + ' ' + ev.city }, worldNodes);
-      svgEl('circle', { class: 'halo', cx: rx, cy: ry, r: 3.4 }, g);
-      svgEl('circle', { class: 'core', cx: rx, cy: ry, r: ev.cat === 'ids' || ev.cat === 'threat' ? 3 : 2.4 }, g);
+      const halo = svgEl('circle', { class: 'halo', cx: rx, cy: ry, r: 3.4 }, g);
+      const core = svgEl('circle', { class: 'core', cx: rx, cy: ry, r: ev.cat === 'ids' || ev.cat === 'threat' ? 3 : 2.4 }, g);
+      if (modeColor) { core.style.fill = modeColor; halo.style.stroke = modeColor; }
     });
 
     // map-foot
@@ -642,7 +715,10 @@
       else if (ev.cat === 'outbound') nOut++;
       else if (ev.cat === 'inbound') nIn++;
     });
-    $('#mapFoot').innerHTML = '활성 흐름 <b>' + fmtInt(counters.flows) + '</b> · 차단 소스 <b>' + blockedSrc.size + '</b> · 위협 통과 <b>' + nThreat + '</b> · IDS 흐름 <b>' + nIds + '</b>';
+    let footExtra = '';
+    if (state.host !== 'all') { const h = HOSTS.find((x) => x.ip === state.host); footExtra += ' · 내부 호스트 <b>' + escapeHtml(h ? h.name : state.host) + '</b>'; }
+    if (state.asn !== 'all') footExtra += ' · ASN <b>' + escapeHtml(state.asn) + '</b>';
+    $('#mapFoot').innerHTML = '활성 흐름 <b>' + fmtInt(counters.flows) + '</b> · 차단 소스 <b>' + blockedSrc.size + '</b> · 위협 통과 <b>' + nThreat + '</b> · IDS 흐름 <b>' + nIds + '</b>' + footExtra;
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -686,9 +762,7 @@
     else { worldSvg.setAttribute('hidden', ''); koreaSvg.removeAttribute('hidden'); }
     $('#viewWorld').setAttribute('aria-pressed', view === 'world' ? 'true' : 'false');
     $('#viewKorea').setAttribute('aria-pressed', view === 'korea' ? 'true' : 'false');
-    $('#mapLegend').innerHTML = view === 'korea'
-      ? '<span><i class="lg-block"></i>시도별 국내 탐지</span><span><i class="lg-out"></i>방화벽(서울)로 향하는 차단</span>'
-      : '<span><i class="lg-out"></i>아웃바운드 허용</span><span><i class="lg-in"></i>인바운드 허용</span><span><i class="lg-block"></i>차단</span><span><i class="lg-threat"></i>위협 통과</span><span><i class="lg-ids"></i>IDS 경보</span>';
+    updateLegend();
     if (view === 'korea') {
       state.zoom = 1; applyZoom();
       renderKoreaMap();
@@ -803,17 +877,63 @@
     renderCrowdSecFeed();
   }
 
+  // Top Talkers — 3탭: 내부 호스트 | 국가 | 네트워크(ASN) (v3.0.0)
   function renderTalkers() {
-    const counts = {};
-    getFilteredEvents().forEach((ev) => { const k = ev.iso || 'ZZ'; counts[k] = (counts[k] || 0) + 1; });
-    const ranked = Object.keys(counts).map((iso) => ({ iso: iso, n: counts[iso] })).sort((a, b) => b.n - a.n).slice(0, 6);
     const host = $('#talkerList');
+    const sub = $('#talkerSub');
+    const tab = state.talkerTab;
+    if (sub) {
+      sub.textContent = tab === 'host' ? '차단·탐지가 많은 내부 호스트 (클릭 → 호스트 필터)'
+        : tab === 'asn' ? '차단·탐지가 많은 네트워크 ASN (클릭 → ASN 필터)'
+        : '차단·탐지가 많은 국가 (클릭 → 국가 필터)';
+    }
+    const evs = getFilteredEvents();
+
+    if (tab === 'host') {
+      const counts = {};
+      evs.forEach((ev) => { const h = internalHostOf(ev); if (h) counts[h.ip] = (counts[h.ip] || 0) + 1; });
+      const ranked = Object.keys(counts).map((ip) => ({ ip: ip, n: counts[ip] })).sort((a, b) => b.n - a.n).slice(0, 6);
+      if (!ranked.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 내부 호스트가 없습니다.</p>'; return; }
+      const max = ranked[0].n || 1;
+      host.innerHTML = ranked.map((r) => {
+        const h = HOSTS.find((x) => x.ip === r.ip) || { name: '내부 호스트', role: '' };
+        return '<button class="talker talker-host" type="button" data-host="' + r.ip + '" aria-pressed="' + (state.host === r.ip) + '">' +
+          '<span class="flag" aria-hidden="true">🖥</span>' +
+          '<span><span class="t-name">' + escapeHtml(h.name) + '</span><span class="t-meta">' + r.ip + (h.role ? ' · ' + escapeHtml(h.role) : '') + '</span></span>' +
+          '<span class="t-bar" aria-hidden="true"><i style="transform:scaleX(' + (r.n / max).toFixed(2) + ')"></i></span>' +
+          '<span class="t-count">' + r.n + '</span></button>';
+      }).join('');
+      return;
+    }
+
+    if (tab === 'asn') {
+      const counts = {};
+      evs.forEach((ev) => {
+        if (!ev.asn || ev.asn === '—') return;
+        if (!counts[ev.asn]) counts[ev.asn] = { n: 0, org: ev.org || ev.asn, iso: ev.iso || '', flag: (COUNTRIES[ev.iso] || {}).flag || '🌐' };
+        counts[ev.asn].n++;
+      });
+      const ranked = Object.keys(counts).map((asn) => ({ asn: asn, n: counts[asn].n, org: counts[asn].org, flag: counts[asn].flag })).sort((a, b) => b.n - a.n).slice(0, 6);
+      if (!ranked.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 네트워크(ASN)가 없습니다.</p>'; return; }
+      const max = ranked[0].n || 1;
+      host.innerHTML = ranked.map((r) =>
+        '<button class="talker talker-asn" type="button" data-asn="' + escapeHtml(r.asn) + '" aria-pressed="' + (state.asn === r.asn) + '">' +
+        '<span class="flag" aria-hidden="true">' + r.flag + '</span>' +
+        '<span><span class="t-name">' + escapeHtml(r.org) + '</span><span class="t-meta">' + escapeHtml(r.asn) + ' · 네트워크</span></span>' +
+        '<span class="t-bar" aria-hidden="true"><i style="transform:scaleX(' + (r.n / max).toFixed(2) + ')"></i></span>' +
+        '<span class="t-count">' + r.n + '</span></button>').join('');
+      return;
+    }
+
+    const counts = {};
+    evs.forEach((ev) => { const k = ev.iso || 'ZZ'; counts[k] = (counts[k] || 0) + 1; });
+    const ranked = Object.keys(counts).map((iso) => ({ iso: iso, n: counts[iso] })).sort((a, b) => b.n - a.n).slice(0, 6);
     if (!ranked.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 국가가 없습니다.</p>'; return; }
     host.innerHTML = ranked.map((r) => {
       const c = COUNTRIES[r.iso] || { flag: '🏳️', name: '실서버 로그', blocked: false };
       const arr = (talkerSeries[r.iso] || []).slice(-12);
       const pts = arr.length ? arr.map((v, i) => (i * 60 / Math.max(1, arr.length - 1) + 1).toFixed(1) + ',' + (18 - v * 12).toFixed(1)).join(' ') : '1,18 61,18';
-      return '<button class="talker" type="button" data-iso="' + r.iso + '" aria-pressed="' + (state.country === r.iso) + '">' +
+      return '<button class="talker talker-country" type="button" data-iso="' + r.iso + '" aria-pressed="' + (state.country === r.iso) + '">' +
         '<span class="flag" aria-hidden="true">' + c.flag + '</span>' +
         '<span><span class="t-name">' + c.name + '</span><span class="t-meta">' + r.iso + (c.blocked ? ' · GeoIP 차단' : ' · 허용 국가') + '</span></span>' +
         '<svg viewBox="0 0 62 20" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + (c.blocked ? '#ff8a9e' : '#6ee7a0') + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -972,6 +1092,14 @@
     $('#countryFilter').value = state.country;
     refreshAll();
   }
+  function setHost(ip) {
+    state.host = (state.host === ip && ip !== 'all') ? 'all' : ip;
+    refreshAll();
+  }
+  function setAsn(asn) {
+    state.asn = (state.asn === asn && asn !== 'all') ? 'all' : asn;
+    refreshAll();
+  }
   function refreshAll() {
     renderWorldMap();
     if (state.view === 'korea') renderKoreaMap();
@@ -981,6 +1109,7 @@
     renderCrowdSecFeed();
     renderLogs();
     renderDetail();
+    renderTriage();
     renderCrew();
     renderJournal();
     renderGates();
@@ -1018,6 +1147,20 @@
     $('#logEngine').addEventListener('change', (e) => { state.logEngine = e.target.value; state.logLimit = 30; renderLogs(); });
     $('#logMore').addEventListener('click', () => { state.logLimit += 30; renderLogs(); });
     $('#logCsv').addEventListener('click', exportCsv);
+
+    // v3.0.0: 아크 색상 모드
+    const arcSel = $('#arcColorMode');
+    if (arcSel) arcSel.addEventListener('change', (e) => { state.arcColor = e.target.value; updateLegend(); renderWorldMap(); });
+
+    // v3.0.0: Top Talkers 3탭
+    const tTabs = $('#talkerTabs');
+    if (tTabs) tTabs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-talker]');
+      if (!b) return;
+      state.talkerTab = b.dataset.talker;
+      $$('#talkerTabs [data-talker]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.talker === state.talkerTab ? 'true' : 'false'));
+      renderTalkers();
+    });
 
     // 지도 상호작용 (이벤트 위임)
     mapStage.addEventListener('mouseover', (e) => {
@@ -1072,7 +1215,11 @@
     // 위임 클릭: talkers / mini events / feeds / geo rows / log rows
     document.addEventListener('click', (e) => {
       const talker = e.target.closest('.talker');
-      if (talker) { setCountry(talker.dataset.iso); return; }
+      if (talker) {
+        if (talker.dataset.host) { setHost(talker.dataset.host); return; }
+        if (talker.dataset.asn) { setAsn(talker.dataset.asn); return; }
+        if (talker.dataset.iso) { setCountry(talker.dataset.iso); return; }
+      }
       const geo = e.target.closest('.geo-row');
       if (geo) {
         setCountry(geo.dataset.iso);
@@ -1121,7 +1268,7 @@
   // 15. 시뮬레이션 틱
   // ─────────────────────────────────────────────────────────────────────────
   function tick() {
-    if (state.paused || state.liveMode) return;
+    if (state.paused || state.liveMode || state.snapshotView) return;
     tickCount++;
     const n = rng() < 0.35 ? 2 : 1;
     for (let i = 0; i < n; i++) {
@@ -1160,6 +1307,7 @@
     if (state.selectedProvince) renderDetail();
     renderCrew();
     renderJournal();
+    renderTriage();
     renderReplay();
     if (tickCount % 15 === 0) renderGates();
   }
@@ -1168,27 +1316,43 @@
   // 15b. Archive Edition — 관제 3인방 · 관제 일지 · 타임라인 · 게이트 12
   // ─────────────────────────────────────────────────────────────────────────
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-  const GATE_QA = { qa: '50 / 50 PASS' }; // scripts/qa_dashboard.py 최종 결과 — QA 항목을 바꾸면 함께 갱신
+  const GATE_QA = { qa: '86 / 86 PASS' }; // scripts/qa_dashboard.py 최종 결과 — QA 항목을 바꾸면 함께 갱신
   const journalState = { md: '', lastMd: '', timer: 0 };
   const replayState = { hour: null, playing: false, timer: 0, series: null };
 
-  // — 관제 3인방: 피클(안내) · 푸름이(관찰) · 호롱이(기록)
+  // — 관제 3인방: 십이지파 프렌즈 — 피클(갓·하트콩, 안내) · 푸름이(베냐민·네모콩, 관찰) · 호롱이(르우벤·방울콩, 기록)
+  function crewTriagePassedCount() {
+    const recs = activeTriageRecords();
+    return triageItemsByTab('passed', buildTriageItems(recs)).length;
+  }
   function renderCrew() {
     const g = $('#crewSayPickle');
     const o = $('#crewSayPureumi');
+    const r = $('#crewSayHorongi');
+    const snap = state.snapshotView;
+    const passedN = crewTriagePassedCount();
+    const snapCount = snapshotsList.length;
     if (g) {
-      g.textContent = state.liveMode
-        ? '지금은 실서버(OPNsense)에 연결돼 있어요. 실제 방화벽 로그가 이 화면으로 흘러들어와요.'
-        : '지금은 데모 데이터예요. API 연결로 실서버에 붙이면 같은 화면이 실제 로그로 채워져요.';
+      if (snap) g.textContent = '스냅샷 보기 중이에요 — ' + snapLabelOf(snap) + '. 실시간으로 복귀하려면 위 배너의 버튼을 누르세요.';
+      else if (state.liveMode) g.textContent = '지금은 실서버(OPNsense)에 연결돼 있어요. 실제 방화벽 로그가 이 화면으로 흘러들어와요. 미검토 통과 위협 ' + passedN + '건은 Threats Triage에서 분류하세요.';
+      else g.textContent = '지금은 데모 데이터예요. API 연결로 실서버에 붙이면 같은 화면이 실제 로그로 채워져요. 미검토 통과 위협 ' + passedN + '건은 Threats Triage에서 분류하세요.';
     }
     if (o) {
-      if (state.liveMode) {
+      if (snap) {
+        const k = snap.kpi || {};
+        const share = k.blockedToday ? (k.geoBlocked / k.blockedToday * 100) : 0;
+        o.textContent = '스냅샷 시점: 오늘 차단 ' + fmtInt(k.blockedToday || 0) + '건 중 GeoIP가 ' + fmtInt(k.geoBlocked || 0) + '건(' + share.toFixed(1) + '%)을 막았어요. 미검토 통과 위협 ' + passedN + '건이에요.';
+      } else if (state.liveMode) {
         const blk = events.filter((e) => e.cat === 'blocked').length;
-        o.textContent = '실서버 로그 ' + fmtInt(events.length) + '건을 읽고 있어요. 그중 차단이 ' + fmtInt(blk) + '건이에요.';
+        o.textContent = '실서버 로그 ' + fmtInt(events.length) + '건을 읽고 있어요. 그중 차단이 ' + fmtInt(blk) + '건이에요. 미검토 통과 위협 ' + passedN + '건이 남아 있어요.';
       } else {
         const share = counters.blockedToday ? (counters.geoBlocked / counters.blockedToday * 100) : 0;
-        o.textContent = '오늘 차단 ' + fmtInt(counters.blockedToday) + '건 중 GeoIP가 ' + fmtInt(counters.geoBlocked) + '건(' + share.toFixed(1) + '%)을 막았어요.';
+        o.textContent = '오늘 차단 ' + fmtInt(counters.blockedToday) + '건 중 GeoIP가 ' + fmtInt(counters.geoBlocked) + '건(' + share.toFixed(1) + '%)을 막았어요. 미검토 통과 위협 ' + passedN + '건이 남아 있어요.';
       }
+    }
+    if (r) {
+      if (snap) r.textContent = '스냅샷 보기 중 — 저장된 관제 일지와 Triage 상태를 그대로 보여주고 있어요.';
+      else r.textContent = '관제 일지에 미검토 통과 위협 ' + passedN + '건을 기록했어요. 저장된 스냅샷 ' + snapCount + '건.';
     }
   }
 
@@ -1225,10 +1389,16 @@
     const threatPass = events.filter((e) => e.cat === 'threat').length;
     const sev1 = ids.filter((e) => e.sev === 1).length;
     const high = ids.filter((e) => e.sev === 1 || e.sev === 2).length;
+    // v3.0.0: Threats Triage 연동 — 미검토 통과 위협 수(검토 완료·무시 제외)
+    const triageItems = buildTriageItems(activeTriageRecords());
+    const unreviewedPassed = triageItemsByTab('passed', triageItems).length;
+    const reviewedN = triageItemsByTab('reviewed', triageItems).length;
+    const dismissedN = triageItemsByTab('dismissed', triageItems).length;
+    const watchN = triageItems.filter((it) => it.watch).length;
     const todo = [];
-    todo.push(threatPass > 0
-      ? '위협 통과 ' + fmtInt(threatPass) + '건 — 위협 목록에 있는 IP가 허용 규칙으로 통과했습니다. 허용 규칙과 대상 호스트를 확인하세요.'
-      : '허용 규칙으로 통과한 위협 목록 IP는 없습니다 (위협 통과 0건).');
+    todo.push(unreviewedPassed > 0
+      ? '미검토 통과 위협 ' + fmtInt(unreviewedPassed) + '건 — 위협 목록 IP가 허용 규칙으로 통과했습니다. Threats Triage에서 검토 완료·무시로 분류하세요.'
+      : '미검토 통과 위협 0건 — 허용 규칙으로 통과한 위협 목록 IP는 모두 검토했거나 무시했습니다.');
     if (sev1 > 0) todo.push('심각도 1 Suricata 경보 ' + fmtInt(sev1) + '건 — 최다 시그니처 “' + (topSig || '—') + '”부터 확인하세요.');
     else if (high > 0) todo.push('고위험(심각도 1~2) Suricata 경보 ' + fmtInt(high) + '건 — 최다 시그니처 “' + (topSig || '—') + '”을 확인하세요.');
     else todo.push('고위험 Suricata 경보는 아직 없습니다.');
@@ -1236,7 +1406,7 @@
       dateStr: dateStr, dateLabel: dateLabel, generatedAt: generatedAt,
       totalEvents: events.length, blockedWindow: blocked.length, engRows: engRows,
       topCountry: topCountry, topSig: topSig, topSigN: topSig ? bySig[topSig] : 0,
-      threatPass: threatPass, todo: todo
+      threatPass: threatPass, unreviewedPassed: unreviewedPassed, reviewedN: reviewedN, dismissedN: dismissedN, watchN: watchN, todo: todo
     };
   }
 
@@ -1251,6 +1421,7 @@
     L.push('- 최다 차단 국가: ' + (j.topCountry ? j.topCountry.name + '(' + j.topCountry.iso + ') ' + fmtInt(j.topCountry.n) + '건 (차단의 ' + j.topCountry.share.toFixed(1) + '%)' : '없음'));
     L.push('- 최다 Suricata 시그니처: ' + (j.topSig ? '“' + j.topSig + '” ' + fmtInt(j.topSigN) + '건' : '없음'));
     L.push('- 추적 위협 IP: ' + fmtInt(counters.threatIps) + '개 · Suricata 경보 ' + fmtInt(counters.suricata) + '건 · CrowdSec 활성 차단 ' + fmtInt(counters.crowdsec));
+    L.push('- 미검토 통과 위협: **' + fmtInt(j.unreviewedPassed) + '건** · 검토 완료 ' + fmtInt(j.reviewedN) + '건 · 무시 ' + fmtInt(j.dismissedN) + '건 · Watchlist ' + fmtInt(j.watchN) + '건');
     L.push('');
     L.push('## 지금 확인할 일');
     L.push('');
@@ -1285,11 +1456,13 @@
         stat('추적 위협 IP', fmtInt(counters.threatIps), '개') +
         stat('Suricata 경보', fmtInt(counters.suricata), '건') +
         stat('CrowdSec 활성 차단', fmtInt(counters.crowdsec), 'IP') +
+        stat('미검토 통과 위협', fmtInt(j.unreviewedPassed), '건') +
       '</dl>' +
       '<dl class="jd-rows">' +
         '<div class="jd-row"><dt>차단 엔진 분해</dt><dd>' + escapeHtml(engineText) + '<small>최근 이벤트 ' + fmtInt(j.totalEvents) + '건 중 차단 ' + fmtInt(j.blockedWindow) + '건 기준</small></dd></div>' +
         '<div class="jd-row"><dt>최다 차단 국가</dt><dd>' + (j.topCountry ? j.topCountry.flag + ' ' + escapeHtml(j.topCountry.name) + ' ' + fmtInt(j.topCountry.n) + '건 · 차단의 ' + j.topCountry.share.toFixed(1) + '%' : '차단 없음') + '</dd></div>' +
         '<div class="jd-row"><dt>최다 Suricata 시그니처</dt><dd>' + (j.topSig ? '“' + escapeHtml(j.topSig) + '” ' + fmtInt(j.topSigN) + '건' : '경보 없음') + '</dd></div>' +
+        '<div class="jd-row"><dt>Threats Triage</dt><dd>미검토 통과 위협 ' + fmtInt(j.unreviewedPassed) + '건 · 검토 완료 ' + fmtInt(j.reviewedN) + '건 · 무시 ' + fmtInt(j.dismissedN) + '건 · Watchlist ' + fmtInt(j.watchN) + '건<small>Threats Triage 탭의 분류 상태에서 실시간 계산</small></dd></div>' +
       '</dl>' +
       '<div class="jd-todo"><h4>지금 확인할 일</h4><ol>' + j.todo.map((t) => '<li>' + escapeHtml(t) + '</li>').join('') + '</ol></div>';
   }
@@ -1496,6 +1669,442 @@
   }
 
   // ─────────────────────────────────────────────────────────────────────────
+  // 15c. v3.0.0 — Threats Triage · 스냅샷 저장/복원
+  // ─────────────────────────────────────────────────────────────────────────
+  const LS_TRIAGE = 'fwmap_triage_v1';
+  const LS_SNAPSHOTS = 'fwmap_snapshots_v1';
+  const MAX_SNAPSHOTS = 10;
+  const TRIAGE_TAB_DEFS = ['passed', 'blocked', 'ips', 'reviewed', 'dismissed'];
+  let triageRecords = {};
+  let triageMemoKey = null;
+  let snapshotsList = [];
+  let liveBackup = null;
+  let snapToastTimer = 0;
+
+  function loadTriageRecords() {
+    try {
+      const raw = localStorage.getItem(LS_TRIAGE);
+      const v = raw ? JSON.parse(raw) : {};
+      triageRecords = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    } catch (e) { triageRecords = {}; }
+  }
+  function saveTriageRecords() {
+    try { localStorage.setItem(LS_TRIAGE, JSON.stringify(triageRecords)); } catch (e) { /* 저장 불가 환경 무시 */ }
+  }
+  function loadSnapshots() {
+    try {
+      const raw = localStorage.getItem(LS_SNAPSHOTS);
+      const v = raw ? JSON.parse(raw) : [];
+      snapshotsList = Array.isArray(v) ? v : [];
+    } catch (e) { snapshotsList = []; }
+  }
+  function saveSnapshots() {
+    try { localStorage.setItem(LS_SNAPSHOTS, JSON.stringify(snapshotsList)); } catch (e) { /* 저장 불가 환경 무시 */ }
+  }
+
+  // — Threats Triage: events에서 위협 후보(통과 위협·방화벽 차단·IPS 경보)를 집계
+  function triageFeedOf(ev) {
+    if (ev.cat === 'threat') return ev.threatList || '위협 목록';
+    if (ev.cat === 'ids') return ev.signature || 'Suricata';
+    if (ev.engine === 'GeoIP') return 'GeoIP 차단';
+    if (ev.engine === 'CrowdSec') return 'CrowdSec · ' + (ev.scenario || 'block');
+    return ev.rule || ((ev.engine || 'Firewall') + ' 규칙');
+  }
+  function triageKeyOf(ev) {
+    return [ev.cat, ev.src, ev.threatList || ev.rule || ev.signature || '', ev.dst, ev.port].join('|');
+  }
+  function triageTargetOf(ev) {
+    const h = internalHostOf(ev);
+    const portTxt = ev.port + '/' + (ev.proto || 'tcp');
+    if (h) return h.name + ' (' + h.ip + ') · ' + portTxt;
+    return (ev.dstName || ev.dst || 'WAN') + ' · ' + portTxt;
+  }
+  function buildTriageItems(recordsMap) {
+    const map = new Map();
+    events.forEach((ev) => {
+      if (ev.cat !== 'threat' && ev.cat !== 'blocked' && ev.cat !== 'ids') return;
+      const key = triageKeyOf(ev);
+      let it = map.get(key);
+      if (!it) { it = { key: key, cat: ev.cat, ev: ev, count: 0, firstTs: ev.ts, lastTs: ev.ts }; map.set(key, it); }
+      it.count++;
+      if (ev.ts < it.firstTs) it.firstTs = ev.ts;
+      if (ev.ts > it.lastTs) { it.lastTs = ev.ts; it.ev = ev; }
+    });
+    const items = Array.from(map.values());
+    items.forEach((it) => {
+      const rec = (recordsMap && recordsMap[it.key]) || {};
+      it.status = (rec.status === 'reviewed' || rec.status === 'dismissed') ? rec.status : 'open';
+      it.memo = rec.memo || '';
+      it.watch = !!rec.watch;
+      it.feed = triageFeedOf(it.ev);
+      it.host = internalHostOf(it.ev);
+      it.target = triageTargetOf(it.ev);
+    });
+    items.sort((a, b) => (b.lastTs - a.lastTs) || (b.count - a.count));
+    return items;
+  }
+  function triageItemsByTab(tab, items) {
+    return items.filter((it) => {
+      if (tab === 'passed') return it.cat === 'threat' && it.status !== 'reviewed' && it.status !== 'dismissed';
+      if (tab === 'blocked') return it.cat === 'blocked' && it.status !== 'reviewed' && it.status !== 'dismissed';
+      if (tab === 'ips') return it.cat === 'ids' && it.status !== 'reviewed' && it.status !== 'dismissed';
+      if (tab === 'reviewed') return it.status === 'reviewed';
+      if (tab === 'dismissed') return it.status === 'dismissed';
+      return false;
+    });
+  }
+  function triageCounts(items) {
+    return {
+      passed: triageItemsByTab('passed', items).length,
+      blocked: triageItemsByTab('blocked', items).length,
+      ips: triageItemsByTab('ips', items).length,
+      reviewed: triageItemsByTab('reviewed', items).length,
+      dismissed: triageItemsByTab('dismissed', items).length,
+      watch: items.filter((it) => it.watch).length,
+      memo: items.filter((it) => it.memo).length
+    };
+  }
+  function activeTriageRecords() {
+    if (state.snapshotView) return (state.snapshotView.triage && state.snapshotView.triage.records) || {};
+    return triageRecords;
+  }
+  function catLabel(cat) { return cat === 'threat' ? '위협 통과' : cat === 'ids' ? 'IPS 드롭' : '방화벽 차단'; }
+  function statusLabel(st) { return st === 'reviewed' ? '검토 완료' : st === 'dismissed' ? '무시' : '미검토'; }
+
+  function renderTriage() {
+    const host = $('#triageList');
+    if (!host) return;
+    const snap = state.snapshotView;
+    const items = buildTriageItems(activeTriageRecords());
+    const cnt = triageCounts(items);
+    TRIAGE_TAB_DEFS.forEach((t) => {
+      const el = $('#triageN-' + t);
+      if (el) el.textContent = String(cnt[t]);
+    });
+    const sum = $('#triageSummary');
+    if (sum) {
+      sum.innerHTML = '<span class="ts-chip">미검토 통과 <b>' + cnt.passed + '</b></span>' +
+        '<span class="ts-chip">검토 완료 <b>' + cnt.reviewed + '</b></span>' +
+        '<span class="ts-chip">무시 <b>' + cnt.dismissed + '</b></span>' +
+        '<span class="ts-chip">Watchlist <b>' + cnt.watch + '</b></span>' +
+        '<span class="ts-chip">메모 <b>' + cnt.memo + '</b></span>';
+    }
+    const hp = $('#hpTriage');
+    if (hp) hp.textContent = cnt.passed + '건';
+    $$('#triageTabs [data-triage-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.triageTab === state.triageTab ? 'true' : 'false'));
+    const list = triageItemsByTab(state.triageTab, items);
+    const emptyTxt = state.triageTab === 'passed' ? '미검토 통과 위협이 없습니다. 모두 분류됐어요.'
+      : state.triageTab === 'reviewed' ? '검토 완료한 항목이 아직 없습니다.'
+      : state.triageTab === 'dismissed' ? '무시한 항목이 아직 없습니다.'
+      : '조건에 맞는 항목이 없습니다.';
+    if (!list.length) {
+      host.innerHTML = '<div class="triage-empty">' + emptyTxt + '</div>';
+      const tcEmpty = $('#triageCount'); if (tcEmpty) tcEmpty.textContent = '표시 중 0건';
+      return;
+    }
+    host.innerHTML = list.slice(0, 40).map((it) => {
+      const ev = it.ev;
+      const c = COUNTRIES[ev.iso] || { flag: '🏳️', name: ev.countryName || '—' };
+      const stCls = 'is-' + it.status;
+      const actions = snap
+        ? '<div class="ti-snapnote">스냅샷 보기 중 — 분류 변경은 실시간으로 복귀한 뒤에 할 수 있습니다.</div>'
+        : '<div class="ti-actions">' +
+            '<button class="btn btn-primary btn-sm" type="button" data-tact="review" data-tkey="' + escapeHtml(it.key) + '">' + (it.status === 'reviewed' ? '검토 완료 ✓' : '검토 완료') + '</button>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-tact="dismiss" data-tkey="' + escapeHtml(it.key) + '">' + (it.status === 'dismissed' ? '무시 ✓' : '무시') + '</button>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-tact="memo" data-tkey="' + escapeHtml(it.key) + '">' + (it.memo ? '메모 수정' : '메모 추가') + '</button>' +
+            '<button class="btn btn-ghost btn-sm' + (it.watch ? ' is-watched' : '') + '" type="button" data-tact="watch" data-tkey="' + escapeHtml(it.key) + '" aria-pressed="' + (it.watch ? 'true' : 'false') + '">' + (it.watch ? 'Watchlist ✓' : 'Watchlist 표시') + '</button>' +
+          '</div>';
+      return '<article class="triage-item cat-' + it.cat + ' ' + stCls + '" data-tkey="' + escapeHtml(it.key) + '">' +
+        '<div class="ti-main">' +
+          '<div class="ti-top">' +
+            '<span class="ti-cat cat-' + it.cat + '">' + catLabel(it.cat) + '</span>' +
+            '<span class="ti-feed">' + escapeHtml(it.feed) + '</span>' +
+            '<span class="ti-status ' + stCls + '">' + statusLabel(it.status) + '</span>' +
+            (it.watch ? '<span class="ti-watch">★ Watchlist</span>' : '') +
+            '<span class="ti-time">' + fmtTime(it.lastTs) + '</span>' +
+          '</div>' +
+          '<div class="ti-grid">' +
+            '<span><em>원격 IP</em><b class="ti-ip">' + escapeHtml(ev.src) + '</b> ' + c.flag + ' ' + escapeHtml(ev.countryName || '') + ' ' + escapeHtml(ev.city || '') + '</span>' +
+            '<span><em>내부 대상</em>' + escapeHtml(it.target) + '</span>' +
+            '<span><em>횟수</em><b>' + fmtInt(it.count) + '회</b></span>' +
+            (it.host ? '<span><em>호스트</em>' + escapeHtml(it.host.name) + '</span>' : '') +
+          '</div>' +
+          '<div class="ti-rule">' + escapeHtml(ev.rule || ev.signature || '') + '</div>' +
+          (it.memo ? '<div class="ti-memo"><span aria-hidden="true">📝</span> ' + escapeHtml(it.memo) + '</div>' : '') +
+          actions +
+        '</div></article>';
+    }).join('');
+    const tc = $('#triageCount');
+    if (tc) tc.textContent = '표시 중 ' + Math.min(list.length, 40) + '건 / 전체 ' + list.length + '건';
+  }
+
+  function triageGetRecord(key) {
+    const cur = triageRecords[key] || {};
+    return { status: (cur.status === 'reviewed' || cur.status === 'dismissed') ? cur.status : 'open', memo: cur.memo || '', watch: !!cur.watch, updatedAt: cur.updatedAt || 0 };
+  }
+  function triagePatch(key, patch) {
+    if (state.snapshotView) return;
+    const cur = triageGetRecord(key);
+    triageRecords[key] = Object.assign(cur, patch, { updatedAt: Date.now() });
+    saveTriageRecords();
+    renderTriage(); renderJournal(true); renderCrew(); renderGates();
+  }
+  function openTriageMemo(key) {
+    triageMemoKey = key;
+    const ed = $('#triageMemoEditor');
+    if (!ed) return;
+    ed.hidden = false;
+    const it = buildTriageItems(triageRecords).find((x) => x.key === key);
+    const target = $('#triageMemoTarget');
+    if (target) target.textContent = '메모 대상: ' + (it ? it.ev.src + ' · ' + it.feed : key);
+    const inp = $('#triageMemoInput');
+    if (inp) { inp.value = (triageRecords[key] && triageRecords[key].memo) || ''; inp.focus(); }
+  }
+  function closeTriageMemo() {
+    triageMemoKey = null;
+    const ed = $('#triageMemoEditor');
+    if (ed) ed.hidden = true;
+    const inp = $('#triageMemoInput'); if (inp) inp.value = '';
+  }
+  function saveTriageMemo() {
+    if (!triageMemoKey || state.snapshotView) return;
+    const inp = $('#triageMemoInput');
+    const val = inp ? inp.value.trim().slice(0, 240) : '';
+    const key = triageMemoKey;
+    closeTriageMemo();
+    triagePatch(key, { memo: val });
+  }
+
+  // — 스냅샷 저장/보기/복원
+  function snapLabelOf(snap) {
+    return (snap.memo ? snap.memo + ' · ' : '') + snap.capturedLabel;
+  }
+  function showSnapToast(msg) {
+    const t = $('#snapToast');
+    if (!t) return;
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(snapToastTimer);
+    snapToastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  }
+  function captureSnapshot() {
+    if (state.snapshotView) {
+      showSnapToast('스냅샷 보기 중에는 새 스냅샷을 저장할 수 없어요 — 실시간으로 복귀한 뒤 저장하세요.');
+      return null;
+    }
+    const memoEl = $('#snapMemo');
+    const memo = memoEl ? memoEl.value.trim().slice(0, 120) : '';
+    const now = Date.now();
+    const triageItemsNow = buildTriageItems(triageRecords);
+    const tc = triageCounts(triageItemsNow);
+    const snap = {
+      id: 'snap-' + now,
+      version: 'v3.0.0',
+      capturedAt: now,
+      capturedLabel: fmtDateTime(now),
+      memo: memo,
+      mode: state.liveMode ? 'live' : 'demo',
+      state: {
+        view: state.view, filter: state.filter, service: state.service, country: state.country,
+        search: state.search, host: state.host, asn: state.asn,
+        arcColor: state.arcColor, talkerTab: state.talkerTab, triageTab: state.triageTab,
+        paused: state.paused
+      },
+      kpi: {
+        flows: counters.flows, blockedToday: counters.blockedToday, geoBlocked: counters.geoBlocked,
+        suricata: counters.suricata, crowdsec: counters.crowdsec, threatIps: counters.threatIps
+      },
+      geoCounts: Object.assign({}, geoCounts),
+      provCounts: Object.assign({}, provCounts),
+      triage: { records: JSON.parse(JSON.stringify(triageRecords)), counts: tc },
+      flows: JSON.parse(JSON.stringify(events.slice(0, 100)))
+    };
+    snapshotsList.unshift(snap);
+    if (snapshotsList.length > MAX_SNAPSHOTS) snapshotsList.length = MAX_SNAPSHOTS;
+    saveSnapshots();
+    if (memoEl) memoEl.value = '';
+    renderSnapList(); renderCrew();
+    showSnapToast('📸 스냅샷 저장 완료 — ' + (memo || snap.capturedLabel));
+    return snap;
+  }
+  function renderSnapList() {
+    const host = $('#snapList');
+    const hp = $('#hpSnapshots');
+    if (hp) hp.textContent = snapshotsList.length + '건';
+    if (!host) return;
+    if (!snapshotsList.length) {
+      host.innerHTML = '<div class="snap-empty">저장된 스냅샷이 없습니다. 위 메모를 적고 <b>📸 스냅샷 저장</b>을 눌러 지금 화면을 기록하세요.</div>';
+      return;
+    }
+    host.innerHTML = snapshotsList.map((s) => {
+      const k = s.kpi || {};
+      const c = (s.triage && s.triage.counts) || {};
+      const viewing = !!(state.snapshotView && state.snapshotView.id === s.id);
+      return '<article class="snap-item' + (viewing ? ' is-viewing' : '') + '" data-sid="' + escapeHtml(s.id) + '">' +
+        '<div class="snap-main">' +
+          '<h3 class="snap-title">' + (viewing ? '<span class="snap-viewing-tag">보기 중</span> ' : '') + escapeHtml(s.memo || ('스냅샷 ' + s.capturedLabel)) + '</h3>' +
+          '<div class="snap-meta">' + escapeHtml(s.capturedLabel) + ' · ' + (s.mode === 'live' ? 'LIVE' : '데모') + ' · ' + escapeHtml(s.version || '—') + '</div>' +
+          '<div class="snap-stats">흐름 <b>' + fmtInt(k.flows || 0) + '</b> · 오늘 차단 <b>' + fmtInt(k.blockedToday || 0) + '</b> · GeoIP <b>' + fmtInt(k.geoBlocked || 0) + '</b> · 미검토 통과 위협 <b>' + (c.passed || 0) + '건</b> · 이벤트 <b>' + ((s.flows && s.flows.length) || 0) + '건</b></div>' +
+        '</div>' +
+        '<div class="snap-actions">' +
+          '<button class="btn ' + (viewing ? 'btn-primary' : 'btn-ghost') + ' btn-sm" type="button" data-sact="load" data-sid="' + escapeHtml(s.id) + '">' + (viewing ? '보기 중' : '불러오기') + '</button>' +
+          '<button class="btn btn-ghost btn-sm" type="button" data-sact="download" data-sid="' + escapeHtml(s.id) + '">JSON 다운로드</button>' +
+        '</div></article>';
+    }).join('');
+  }
+
+  function syncControlsFromState() {
+    $$('#filterChips .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.filter === state.filter ? 'true' : 'false'));
+    const svc = $('#serviceFilter'); if (svc) svc.value = state.service;
+    const cty = $('#countryFilter'); if (cty) cty.value = state.country;
+    const ms = $('#mapSearch'); if (ms) ms.value = state.search || '';
+    const ac = $('#arcColorMode'); if (ac) ac.value = state.arcColor;
+    $$('#talkerTabs [data-talker]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.talker === state.talkerTab ? 'true' : 'false'));
+    $$('#triageTabs [data-triage-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.triageTab === state.triageTab ? 'true' : 'false'));
+    $('#viewWorld').setAttribute('aria-pressed', state.view === 'world' ? 'true' : 'false');
+    $('#viewKorea').setAttribute('aria-pressed', state.view === 'korea' ? 'true' : 'false');
+    mapStage.classList.toggle('is-korea', state.view === 'korea');
+    if (state.view === 'world') { worldSvg.removeAttribute('hidden'); koreaSvg.setAttribute('hidden', ''); }
+    else { worldSvg.setAttribute('hidden', ''); koreaSvg.removeAttribute('hidden'); }
+    updateLivePills();
+    updateLegend();
+    applyZoom();
+  }
+
+  function updateSnapshotBanner() {
+    const b = $('#snapshotBanner');
+    if (!b) return;
+    const snap = state.snapshotView;
+    if (!snap) { b.hidden = true; return; }
+    b.hidden = false;
+    const txt = $('#snapshotBannerText');
+    if (txt) txt.textContent = '스냅샷 보기 중 · ' + snapLabelOf(snap) + (snap.mode === 'live' ? ' (LIVE)' : ' (데모)');
+  }
+
+  function renderViewAll() {
+    renderKpis();
+    renderWorldMap();
+    if (state.view === 'korea') renderKoreaMap();
+    renderTalkers(); renderMiniEvents(); renderSuricataFeed(); renderCrowdSecFeed();
+    renderGeo(); renderLogs(); renderDetail();
+    renderTriage(); renderCrew(); renderJournal(true); renderGates(); renderReplay(); renderSnapList();
+  }
+
+  function enterSnapshotView(id) {
+    const snap = snapshotsList.find((s) => s.id === id);
+    if (!snap) return;
+    if (!state.snapshotView) {
+      liveBackup = {
+        events: events.slice(),
+        counters: Object.assign({}, counters),
+        geoCounts: Object.assign({}, geoCounts),
+        provCounts: Object.assign({}, provCounts),
+        sparks: JSON.parse(JSON.stringify(sparks)),
+        delta: Object.assign({}, delta),
+        talkerSeries: JSON.parse(JSON.stringify(talkerSeries)),
+        state: {
+          view: state.view, filter: state.filter, service: state.service, country: state.country,
+          search: state.search, host: state.host, asn: state.asn,
+          arcColor: state.arcColor, talkerTab: state.talkerTab, triageTab: state.triageTab,
+          paused: state.paused, selectedId: state.selectedId, selectedProvince: state.selectedProvince, zoom: state.zoom
+        }
+      };
+    }
+    state.snapshotView = snap;
+    events.length = 0;
+    (snap.flows || []).forEach((e) => events.push(Object.assign({}, e)));
+    const k = snap.kpi || {};
+    Object.keys(counters).forEach((key) => { counters[key] = Number(k[key] || 0); });
+    Object.keys(geoCounts).forEach((key) => { geoCounts[key] = (snap.geoCounts && snap.geoCounts[key]) || 0; });
+    Object.keys(provCounts).forEach((key) => { provCounts[key] = (snap.provCounts && snap.provCounts[key]) || 0; });
+    const st = snap.state || {};
+    state.view = st.view === 'korea' ? 'korea' : 'world';
+    state.filter = st.filter || 'all';
+    state.service = st.service || 'all';
+    state.country = st.country || 'all';
+    state.search = st.search || '';
+    state.host = st.host || 'all';
+    state.asn = st.asn || 'all';
+    state.arcColor = st.arcColor || 'dir';
+    state.talkerTab = st.talkerTab || 'country';
+    state.triageTab = st.triageTab || 'passed';
+    state.selectedId = null; state.selectedProvince = null; state.zoom = 1;
+    closeTriageMemo();
+    syncControlsFromState();
+    updateSnapshotBanner();
+    renderViewAll();
+    showSnapToast('스냅샷 보기 중 — ' + snapLabelOf(snap));
+  }
+
+  function exitSnapshotView() {
+    if (!state.snapshotView) return;
+    state.snapshotView = null;
+    if (liveBackup) {
+      events.length = 0; liveBackup.events.forEach((e) => events.push(e));
+      Object.keys(counters).forEach((key) => { counters[key] = liveBackup.counters[key]; });
+      Object.keys(geoCounts).forEach((key) => { geoCounts[key] = liveBackup.geoCounts[key] || 0; });
+      Object.keys(provCounts).forEach((key) => { provCounts[key] = liveBackup.provCounts[key] || 0; });
+      Object.keys(sparks).forEach((key) => { sparks[key] = liveBackup.sparks[key] || []; });
+      Object.assign(delta, liveBackup.delta);
+      Object.keys(talkerSeries).forEach((key) => { talkerSeries[key] = liveBackup.talkerSeries[key] || []; });
+      Object.assign(state, liveBackup.state);
+      liveBackup = null;
+    }
+    closeTriageMemo();
+    syncControlsFromState();
+    updateSnapshotBanner();
+    renderViewAll();
+    showSnapToast('실시간(' + (state.liveMode ? 'LIVE' : '데모') + ')으로 복귀했어요');
+  }
+
+  function downloadSnapshot(id) {
+    const snap = snapshotsList.find((s) => s.id === id);
+    if (!snap) return;
+    const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'firewall-snapshot-' + String(snap.id).replace(/^snap-/, '').replace(/[^a-z0-9-]/gi, '') + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showSnapToast('스냅샷 JSON을 내려받았어요');
+  }
+
+  function bindV3() {
+    const tabs = $('#triageTabs');
+    if (tabs) tabs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-triage-tab]');
+      if (!b) return;
+      state.triageTab = b.dataset.triageTab;
+      closeTriageMemo();
+      renderTriage();
+    });
+    const list = $('#triageList');
+    if (list) list.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tact]');
+      if (!b || state.snapshotView) return;
+      const key = b.dataset.tkey;
+      const act = b.dataset.tact;
+      if (act === 'review') triagePatch(key, { status: 'reviewed' });
+      else if (act === 'dismiss') triagePatch(key, { status: 'dismissed' });
+      else if (act === 'watch') triagePatch(key, { watch: !triageGetRecord(key).watch });
+      else if (act === 'memo') openTriageMemo(key);
+    });
+    const mSave = $('#triageMemoSave'); if (mSave) mSave.addEventListener('click', saveTriageMemo);
+    const mCancel = $('#triageMemoCancel'); if (mCancel) mCancel.addEventListener('click', closeTriageMemo);
+
+    const topBtn = $('#snapTopBtn'); if (topBtn) topBtn.addEventListener('click', () => captureSnapshot());
+    const saveBtn = $('#snapSaveBtn'); if (saveBtn) saveBtn.addEventListener('click', () => captureSnapshot());
+    const exitBtn = $('#snapshotExitBtn'); if (exitBtn) exitBtn.addEventListener('click', exitSnapshotView);
+    const snapList = $('#snapList');
+    if (snapList) snapList.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sact]');
+      if (!b) return;
+      if (b.dataset.sact === 'load') enterSnapshotView(b.dataset.sid);
+      else if (b.dataset.sact === 'download') downloadSnapshot(b.dataset.sid);
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
   // 16. 실서버 연결 (브리지 / 직접)
   // ─────────────────────────────────────────────────────────────────────────
   const SS_KEY = 'fwmap_conn_v1';
@@ -1525,6 +2134,7 @@
   }
 
   function enterLiveMode(base) {
+    if (state.snapshotView) exitSnapshotView();
     state.liveMode = true;
     state.bridgeBase = base;
     state.paused = false;
@@ -1550,6 +2160,7 @@
   }
 
   function exitLiveMode() {
+    if (state.snapshotView) exitSnapshotView();
     state.liveMode = false; state.bridgeBase = null;
     state.selectedId = null; state.selectedProvince = null;
     // 데모 데이터 재시드
@@ -1601,7 +2212,7 @@
   }
 
   async function livePoll() {
-    if (!state.liveMode || !state.bridgeBase) return;
+    if (!state.liveMode || !state.bridgeBase || state.snapshotView) return;
     try {
       const rows = await fetchBridgeRows(state.bridgeBase, 80);
       applyLiveRows(rows);
@@ -1776,6 +2387,8 @@
 
   function init() {
     seed();
+    loadTriageRecords();
+    loadSnapshots();
     Object.assign(delta, { flows: 8, blocked: 14, geoBlocked: 11, suricata: 2, crowdsec: 1, threatIps: 1 });
     populateCountryFilter();
     buildWorldMap();
@@ -1784,7 +2397,9 @@
     bindEvents();
     bindModal();
     bindSpecial();
+    bindV3();
     updateLivePills();
+    updateLegend();
     $('#hpSync').textContent = fmtTime(Date.now());
     renderKpis();
     renderWorldMap();
@@ -1795,6 +2410,9 @@
     renderTalkers();
     renderMiniEvents();
     renderDetail();
+    renderTriage();
+    renderSnapList();
+    updateSnapshotBanner();
     renderCrew();
     renderJournal(true);
     renderGates();
