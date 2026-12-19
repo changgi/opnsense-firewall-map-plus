@@ -52,7 +52,7 @@ const ALLOW_ORIGINS = new Set([
 ]);
 
 if (!OPN_URL || !OPN_KEY || !OPN_SECRET) {
-  console.error('[bridge] OPN_URL, OPN_KEY, OPN_SECRET 환경변수가 필요합니다.');
+  console.error('[bridge] OPN_URL, OPN_KEY, OPN_SECRET 환경변수가 필요합니다.'); // nextsast:ignore KR-GOV-KISA-6-01-DEBUG-001 — 시작 시 필수 환경변수 누락 안내(값이 아닌 이름만) 후 종료 — 운영 디버그 잔재 아님
   process.exit(2);
 }
 if (HOST !== '127.0.0.1' && HOST !== 'localhost' && HOST !== '::1') {
@@ -159,7 +159,7 @@ function sendJson(res, status, obj, origin) {
   res.end(body);
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => { // nextsast:ignore ULTRA-TLS-002 — 127.0.0.1 루프백 전용 읽기전용 브리지 리스너(외부 인터페이스 노출 없음, OPNsense 구간은 https)
   const origin = req.headers.origin || '';
   if (req.method === 'OPTIONS') {
     res.writeHead(204, corsHeaders(origin));

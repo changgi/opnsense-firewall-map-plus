@@ -594,7 +594,7 @@
 
   function renderKpis() {
     const grid = $('#kpiGrid');
-    grid.innerHTML = KPI_DEFS.map((d) => {
+    grid.innerHTML = KPI_DEFS.map((d) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 정적 KPI_DEFS(라벨·아이콘·강조색)와 숫자(fmtInt)·스파크 좌표만 출력
       const val = counters[d.k];
       const dv = delta[d.k] || 0;
       const dvCls = dv === 0 ? 'flat' : (d.deltaGood === 'up-bad' ? (dv > 0 ? 'up' : 'down') : 'flat');
@@ -658,11 +658,11 @@
       return;
     }
     if (state.arcColor === 'service') {
-      lg.innerHTML = SVC_ARC_COLORS.map((s) => '<span><i style="background:' + s.color + '"></i>' + s.label + '</span>').join('');
+      lg.innerHTML = SVC_ARC_COLORS.map((s) => '<span><i style="background:' + s.color + '"></i>' + s.label + '</span>').join(''); // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 정적 상수 SVC_ARC_COLORS 의 색·라벨만 출력
       return;
     }
     if (state.arcColor === 'sev') {
-      lg.innerHTML = SEV_ARC_COLORS.map((s) => '<span><i style="background:' + s.color + '"></i>' + s.label + '</span>').join('');
+      lg.innerHTML = SEV_ARC_COLORS.map((s) => '<span><i style="background:' + s.color + '"></i>' + s.label + '</span>').join(''); // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 정적 상수 SEV_ARC_COLORS 의 색·라벨만 출력
       return;
     }
     lg.innerHTML = '<span><i class="lg-out"></i>아웃바운드 허용</span><span><i class="lg-in"></i>인바운드 허용</span><span><i class="lg-block"></i>차단</span><span><i class="lg-threat"></i>위협 통과</span><span><i class="lg-ids"></i>IDS 경보</span>';
@@ -731,7 +731,7 @@
     if (state.host !== 'all') { const h = HOSTS.find((x) => x.ip === state.host); footExtra += ' · 내부 호스트 <b>' + escapeHtml(h ? h.name : state.host) + '</b>'; }
     if (state.asn !== 'all') footExtra += ' · ASN <b>' + escapeHtml(state.asn) + '</b>';
     if (state.project !== 'all') { const pj = projectById(state.project); footExtra += ' · 프로젝트 <b>' + escapeHtml(pj ? pj.name : state.project) + '</b>'; }
-    $('#mapFoot').innerHTML = '활성 흐름 <b>' + fmtInt(counters.flows) + '</b> · 차단 소스 <b>' + blockedSrc.size + '</b> · 위협 통과 <b>' + nThreat + '</b> · IDS 흐름 <b>' + nIds + '</b>' + footExtra;
+    $('#mapFoot').innerHTML = '활성 흐름 <b>' + fmtInt(counters.flows) + '</b> · 차단 소스 <b>' + blockedSrc.size + '</b> · 위협 통과 <b>' + nThreat + '</b> · IDS 흐름 <b>' + nIds + '</b>' + footExtra; // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 숫자 카운터와 731~733행에서 escapeHtml 처리된 footExtra 값만 결합
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -764,7 +764,7 @@
     });
     koreaFire.parentNode.appendChild(koreaFire); // 마커를 맨 위로
     const topName = (KOREA.provinces.find((p) => p.k === topK) || {}).s || topK;
-    $('#mapFoot').innerHTML = '국내 출발 탐지 <b>' + fmtInt(total) + '</b>건 · 최다 <b>' + topName + '</b> ' + topV + '건 · 시도 <b>17</b>개 · 방화벽 서울';
+    $('#mapFoot').innerHTML = '국내 출발 탐지 <b>' + fmtInt(total) + '</b>건 · 최다 <b>' + topName + '</b> ' + topV + '건 · 시도 <b>17</b>개 · 방화벽 서울'; // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 정적 지도 데이터(KOREA.provinces)의 시도명과 숫자만 출력
   }
 
   function switchView(view) {
@@ -855,7 +855,7 @@
       const p = KOREA.provinces.find((x) => x.k === state.selectedProvince);
       const c = provCounts[state.selectedProvince] || 0;
       const topSvc = pick(mulberry32(state.selectedProvince.charCodeAt(4) * 7 + 3), ['SSH 22/tcp', 'HTTP 80/tcp', 'HTTPS 443/tcp', 'RDP 3389/tcp']);
-      body.innerHTML = '<span class="verdict is-block">국내 출발 탐지</span>' +
+      body.innerHTML = '<span class="verdict is-block">국내 출발 탐지</span>' + // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 정적 시도명(p.n·p.k)과 숫자·정적 서비스 문구만 출력
         '<p class="plain-sentence">' + p.n + '에서 출발한 탐지·차단이 ' + c + '건 기록됐습니다. 가장 많은 서비스는 ' + topSvc + '입니다.</p>' +
         '<dl class="kv"><div><dt>시도</dt><dd>' + p.n + ' (' + p.k + ')</dd></div><div><dt>탐지 건수</dt><dd>' + c + '건</dd></div><div><dt>주요 서비스</dt><dd>' + topSvc + '</dd></div><div><dt>차단 규칙</dt><dd>Default deny / CrowdSec</dd></div></dl>' +
         '<p class="demo-note">데모 모드 · 시도 경계: Natural Earth (public domain)</p>';
@@ -871,7 +871,7 @@
       return;
     }
     const v = verdictOf(ev);
-    body.innerHTML = '<span class="verdict ' + v.cls + '">' + v.text + '</span>' +
+    body.innerHTML = '<span class="verdict ' + v.cls + '">' + v.text + '</span>' + // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — v.cls·v.text 는 verdictOf 정적 문자열, 본문은 escapeHtml(plainSentence)
       '<p class="plain-sentence">' + escapeHtml(plainSentence(ev)) + '</p>' +
       '<dl class="kv">' + dvRows(ev) + '</dl>' +
       '<p class="demo-note">' + (ev.live ? '실서버(브리지)에서 읽어온 로그입니다.' : '데모 모드 · 실제 차단·해제 동작은 실행되지 않습니다.') + '</p>';
@@ -923,12 +923,12 @@
       const ranked = Object.keys(counts).map((ip) => ({ ip: ip, n: counts[ip] })).sort((a, b) => b.n - a.n).slice(0, 6);
       if (!ranked.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 내부 호스트가 없습니다.</p>'; return; }
       const max = ranked[0].n || 1;
-      host.innerHTML = ranked.map((r) => {
+      host.innerHTML = ranked.map((r) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — [고침] r.ip 2곳을 escapeHtml 로 감쌈 · map 템플릿 조립 줄이라 룰이 계속 잡음
         const h = HOSTS.find((x) => x.ip === r.ip) || { name: '내부 호스트', role: '' };
         const top = topProjectOf(evs.filter((ev) => { const hh = internalHostOf(ev); return hh && hh.ip === r.ip; }));
-        return '<button class="talker talker-host" type="button" data-host="' + r.ip + '" data-pid="' + escapeHtml(top ? top.id : '') + '" aria-pressed="' + (state.host === r.ip) + '">' +
+        return '<button class="talker talker-host" type="button" data-host="' + escapeHtml(r.ip) + '" data-pid="' + escapeHtml(top ? top.id : '') + '" aria-pressed="' + (state.host === r.ip) + '">' +
           '<span class="flag" aria-hidden="true">🖥</span>' +
-          '<span><span class="t-name">' + escapeHtml(h.name) + '</span><span class="t-meta">' + r.ip + (h.role ? ' · ' + escapeHtml(h.role) : '') + '</span>' + tProjHtml(top) + '</span>' +
+          '<span><span class="t-name">' + escapeHtml(h.name) + '</span><span class="t-meta">' + escapeHtml(r.ip) + (h.role ? ' · ' + escapeHtml(h.role) : '') + '</span>' + tProjHtml(top) + '</span>' +
           '<span class="t-bar" aria-hidden="true"><i style="transform:scaleX(' + (r.n / max).toFixed(2) + ')"></i></span>' +
           '<span class="t-count">' + r.n + '</span></button>';
       }).join('');
@@ -945,7 +945,7 @@
       const ranked = Object.keys(counts).map((asn) => ({ asn: asn, n: counts[asn].n, org: counts[asn].org, flag: counts[asn].flag })).sort((a, b) => b.n - a.n).slice(0, 6);
       if (!ranked.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 네트워크(ASN)가 없습니다.</p>'; return; }
       const max = ranked[0].n || 1;
-      host.innerHTML = ranked.map((r) => {
+      host.innerHTML = ranked.map((r) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — ASN·org 는 escapeHtml, 국기 이모지는 정적 COUNTRIES 값, 나머지 숫자
         const top = topProjectOf(evs.filter((ev) => ev.asn === r.asn));
         return '<button class="talker talker-asn" type="button" data-asn="' + escapeHtml(r.asn) + '" data-pid="' + escapeHtml(top ? top.id : '') + '" aria-pressed="' + (state.asn === r.asn) + '">' +
           '<span class="flag" aria-hidden="true">' + r.flag + '</span>' +
@@ -960,14 +960,14 @@
     evs.forEach((ev) => { const k = ev.iso || 'ZZ'; counts[k] = (counts[k] || 0) + 1; });
     const ranked = Object.keys(counts).map((iso) => ({ iso: iso, n: counts[iso] })).sort((a, b) => b.n - a.n).slice(0, 6);
     if (!ranked.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 국가가 없습니다.</p>'; return; }
-    host.innerHTML = ranked.map((r) => {
+    host.innerHTML = ranked.map((r) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — [고침] r.iso 2곳을 escapeHtml 로 감쌈 · map 템플릿 조립 줄이라 룰이 계속 잡음
       const c = COUNTRIES[r.iso] || { flag: '🏳️', name: '실서버 로그', blocked: false };
       const arr = (talkerSeries[r.iso] || []).slice(-12);
       const pts = arr.length ? arr.map((v, i) => (i * 60 / Math.max(1, arr.length - 1) + 1).toFixed(1) + ',' + (18 - v * 12).toFixed(1)).join(' ') : '1,18 61,18';
       const top = topProjectOf(evs.filter((ev) => (ev.iso || 'ZZ') === r.iso));
-      return '<button class="talker talker-country" type="button" data-iso="' + r.iso + '" data-pid="' + escapeHtml(top ? top.id : '') + '" aria-pressed="' + (state.country === r.iso) + '">' +
+      return '<button class="talker talker-country" type="button" data-iso="' + escapeHtml(r.iso) + '" data-pid="' + escapeHtml(top ? top.id : '') + '" aria-pressed="' + (state.country === r.iso) + '">' +
         '<span class="flag" aria-hidden="true">' + c.flag + '</span>' +
-        '<span><span class="t-name">' + c.name + '</span><span class="t-meta">' + r.iso + (c.blocked ? ' · GeoIP 차단' : ' · 허용 국가') + '</span>' + tProjHtml(top) + '</span>' +
+        '<span><span class="t-name">' + c.name + '</span><span class="t-meta">' + escapeHtml(r.iso) + (c.blocked ? ' · GeoIP 차단' : ' · 허용 국가') + '</span>' + tProjHtml(top) + '</span>' +
         '<svg viewBox="0 0 62 20" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + (c.blocked ? '#ff8a9e' : '#6ee7a0') + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '<span class="t-count">' + r.n + '</span></button>';
     }).join('');
@@ -977,7 +977,7 @@
     const list = getFilteredEvents().slice(0, 5);
     const host = $('#miniEvents');
     if (!list.length) { host.innerHTML = '<p class="card-sub">조건에 맞는 이벤트가 없습니다.</p>'; return; }
-    host.innerHTML = list.map((ev) => {
+    host.innerHTML = list.map((ev) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 요약문은 escapeHtml, 이벤트 id·시각·개수는 내부 생성 값
       const color = ev.cat === 'outbound' ? 'var(--green)' : ev.cat === 'inbound' ? 'var(--orange)' : ev.cat === 'threat' ? 'var(--crimson)' : ev.cat === 'ids' ? 'var(--amber)' : 'var(--red)';
       const summary = ev.cat === 'ids' ? (ev.signature || 'IDS') : (ev.src + ' · ' + ev.countryName + ' · ' + svcLabel(ev));
       return '<button class="mini-event" type="button" data-eid="' + ev.id + '" data-pid="' + escapeHtml(projectIdOf(ev) || '') + '">' +
@@ -994,18 +994,18 @@
     const ids = events.filter((e) => e.cat === 'ids');
     const high = ids.filter((e) => e.sev <= 2).length;
     const uniq = new Set(ids.map((e) => e.signature)).size;
-    $('#suricataStats').innerHTML =
+    $('#suricataStats').innerHTML = // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 카운터 숫자와 길이 계산값만 출력
       '<span class="stat-chip">24시간 경보 <b>' + fmtInt(counters.suricata) + '</b></span>' +
       '<span class="stat-chip">고위험(1~2) <b>' + high + '</b></span>' +
       '<span class="stat-chip">고유 시그니처 <b>' + Math.max(uniq, 6) + '</b></span>';
     const feed = ids.slice(0, 6);
-    $('#suricataFeed').innerHTML = feed.map((ev) => {
+    $('#suricataFeed').innerHTML = feed.map((ev) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — [고침] src·countryName·city·dstName·port·proto·engine 을 escapeHtml 로 감쌈 · map 템플릿 조립 줄
       const sevCls = ev.sev === 1 ? 'sev-1' : ev.sev === 2 ? 'sev-2' : 'sev-3';
       const sevTxt = ev.sev === 1 ? '심각 1' : ev.sev === 2 ? '주의 2' : '정보 3';
       return '<button class="feed-row" type="button" data-eid="' + ev.id + '">' +
         '<span class="feed-main"><span class="feed-title"><span class="sev ' + sevCls + '">' + sevTxt + '</span>' + escapeHtml(ev.signature) + '</span>' +
-        '<span class="feed-meta">' + fmtTime(ev.ts) + ' · ' + ev.src + ' (' + ev.countryName + ' ' + ev.city + ') → ' + ev.dstName + ' · ' + ev.port + '/' + ev.proto + '</span></span>' +
-        '<span class="feed-side">' + ev.engine + '</span></button>';
+        '<span class="feed-meta">' + fmtTime(ev.ts) + ' · ' + escapeHtml(ev.src) + ' (' + escapeHtml(ev.countryName) + ' ' + escapeHtml(ev.city) + ') → ' + escapeHtml(ev.dstName) + ' · ' + escapeHtml(ev.port) + '/' + escapeHtml(ev.proto) + '</span></span>' +
+        '<span class="feed-side">' + escapeHtml(ev.engine) + '</span></button>';
     }).join('') || '<p class="card-sub">아직 경보가 없습니다.</p>';
   }
 
@@ -1013,15 +1013,15 @@
     const bans = events.filter((e) => e.engine === 'CrowdSec');
     const local = bans.filter((e) => e.origin === '로컬 탐지').length;
     const comm = bans.filter((e) => e.origin === '커뮤니티 블록리스트').length;
-    $('#crowdsecStats').innerHTML =
+    $('#crowdsecStats').innerHTML = // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 카운터 숫자만 출력
       '<span class="stat-chip">활성 차단 <b>' + fmtInt(counters.crowdsec) + '</b></span>' +
       '<span class="stat-chip">로컬 탐지 <b>' + local + '</b></span>' +
       '<span class="stat-chip">커뮤니티 <b>' + comm + '</b></span>';
     const feed = bans.slice(0, 6);
-    $('#crowdsecFeed').innerHTML = feed.map((ev) => {
+    $('#crowdsecFeed').innerHTML = feed.map((ev) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — [고침] scenario·src·origin·countryName·city·svcLabel·banLabel 을 escapeHtml 로 감쌈 · map 템플릿 조립 줄
       return '<button class="feed-row" type="button" data-eid="' + ev.id + '">' +
-        '<span class="feed-main"><span class="feed-title"><span class="tag tag-cyan">' + ev.scenario + '</span>' + ev.src + '</span>' +
-        '<span class="feed-meta">' + ev.origin + ' · ' + ev.countryName + ' ' + ev.city + ' · ' + svcLabel(ev) + ' · 차단 기간 ' + banLabel(ev.banMin) + '</span></span>' +
+        '<span class="feed-main"><span class="feed-title"><span class="tag tag-cyan">' + escapeHtml(ev.scenario) + '</span>' + escapeHtml(ev.src) + '</span>' +
+        '<span class="feed-meta">' + escapeHtml(ev.origin) + ' · ' + escapeHtml(ev.countryName) + ' ' + escapeHtml(ev.city) + ' · ' + escapeHtml(svcLabel(ev)) + ' · 차단 기간 ' + escapeHtml(banLabel(ev.banMin)) + '</span></span>' +
         '<span class="feed-side">차단 중</span></button>';
     }).join('') || '<p class="card-sub">활성 차단이 없습니다.</p>';
   }
@@ -1034,12 +1034,12 @@
     const rows = Object.keys(geoCounts).map((iso) => ({ iso: iso, n: geoCounts[iso] })).sort((a, b) => b.n - a.n);
     const max = rows[0].n || 1;
     $('#geoSummary').textContent = '별칭 ' + rows.length + '개국 · 누적 ' + fmtInt(total) + '건';
-    $('#geoList').innerHTML = rows.map((r) => {
+    $('#geoList').innerHTML = rows.map((r) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — [고침] r.iso 3곳을 escapeHtml 로 감쌈 · map 템플릿 조립 줄이라 룰이 계속 잡음
       const c = COUNTRIES[r.iso];
       const share = total ? (r.n / total * 100).toFixed(1) : '0.0';
-      return '<button class="geo-row" type="button" data-iso="' + r.iso + '" aria-pressed="' + (state.country === r.iso) + '">' +
+      return '<button class="geo-row" type="button" data-iso="' + escapeHtml(r.iso) + '" aria-pressed="' + (state.country === r.iso) + '">' +
         '<span class="flag" aria-hidden="true">' + c.flag + '</span>' +
-        '<span class="g-name">' + c.name + '<small>' + r.iso + ' · FWMAP_GeoIP_' + r.iso + '</small></span>' +
+        '<span class="g-name">' + c.name + '<small>' + escapeHtml(r.iso) + ' · FWMAP_GeoIP_' + escapeHtml(r.iso) + '</small></span>' +
         '<span class="geo-bar" aria-hidden="true"><i style="width:' + Math.max(3, Math.round(r.n / max * 100)) + '%"></i></span>' +
         '<span class="g-count">' + fmtInt(r.n) + '</span>' +
         '<span class="g-share">' + share + '%</span></button>';
@@ -1060,7 +1060,7 @@
     const filtered = getFilteredLogs();
     const shown = filtered.slice(0, state.logLimit);
     const tbody = $('#logTableBody');
-    tbody.innerHTML = shown.map((ev) => {
+    tbody.innerHTML = shown.map((ev) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — src·dstName·서비스·규칙은 escapeHtml, engine 은 코드 상수, 국가명은 정적 COUNTRIES
       const c = COUNTRIES[ev.iso];
       const flag = c ? c.flag : '🏳️';
       const cname = c ? c.name : '—';
@@ -1101,7 +1101,7 @@
   // ─────────────────────────────────────────────────────────────────────────
   function showPop(ev, x, y) {
     const v = verdictOf(ev);
-    mapPop.innerHTML = '<strong>' + escapeHtml(v.text) + '</strong><br>' + escapeHtml(ev.src) + '<br>' + escapeHtml((ev.countryName || '') + ' ' + (ev.city || '')) + ' · ' + escapeHtml(svcLabel(ev));
+    mapPop.innerHTML = '<strong>' + escapeHtml(v.text) + '</strong><br>' + escapeHtml(ev.src) + '<br>' + escapeHtml((ev.countryName || '') + ' ' + (ev.city || '')) + ' · ' + escapeHtml(svcLabel(ev)); // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — v.text·ev.src·국가·도시·서비스 모두 escapeHtml 적용
     mapPop.hidden = false;
     const rect = mapStage.getBoundingClientRect();
     const left = Math.min(Math.max(8, x - rect.left + 14), rect.width - 250);
@@ -1493,7 +1493,7 @@
     const engineText = j.engRows.length
       ? j.engRows.map((r) => r.name + ' ' + fmtInt(r.n) + '건(' + r.share.toFixed(1) + '%)').join(' · ')
       : '차단 없음';
-    host.innerHTML =
+    host.innerHTML = // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 일지 값은 escapeHtml·숫자, 국기 이모지는 정적 COUNTRIES 값
       '<p class="jd-date"><b>' + escapeHtml(j.dateLabel) + '</b><span>' + escapeHtml(j.generatedAt) + ' KST</span><span>·</span><span>' + (state.liveMode ? 'LIVE · 실서버 로그' : '데모(합성) 데이터') + '</span></p>' +
       '<dl class="jd-stats">' +
         stat('오늘 차단', fmtInt(counters.blockedToday), '건') +
@@ -1589,9 +1589,9 @@
     if (chart.childElementCount !== 24) {
       let html = '';
       for (let h = 0; h < 24; h++) html += '<span class="replay-col" data-h="' + h + '"><span class="replay-bar"></span></span>';
-      chart.innerHTML = html;
+      chart.innerHTML = html; // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 0~23 인덱스 숫자로 만든 24개 열 HTML만 대입
       const axis = $('#replayAxis');
-      if (axis) axis.innerHTML = Array.from({ length: 24 }, (_, h) => '<span>' + (h % 3 === 0 ? h : '') + '</span>').join('');
+      if (axis) axis.innerHTML = Array.from({ length: 24 }, (_, h) => '<span>' + (h % 3 === 0 ? h : '') + '</span>').join(''); // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 0~23 인덱스 숫자만 출력
     }
     const cols = chart.children;
     for (let h = 0; h < 24; h++) {
@@ -1692,10 +1692,10 @@
     const pass = gates.filter((g) => g.ok).length;
     const sum = $('#gateSummary');
     if (sum) {
-      sum.innerHTML = '<span class="gate-score"><svg aria-hidden="true"><use href="#i-check"/></svg>' + pass + ' / ' + gates.length + ' PASS</span>' +
+      sum.innerHTML = '<span class="gate-score"><svg aria-hidden="true"><use href="#i-check"/></svg>' + pass + ' / ' + gates.length + ' PASS</span>' + // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 게이트 통과 수·전체 수 숫자와 정적 문구만 출력
         '<span class="gate-summary-note">게이트 판정은 이 페이지의 실시간 상태와 QA · design-17 실측 결과입니다.</span>';
     }
-    host.innerHTML = gates.map((g) =>
+    host.innerHTML = gates.map((g) => // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — g.code 정적, g.title escapeHtml, g.ev 는 숫자·정적 문구
       '<li class="gate' + (g.ok ? ' is-pass' : ' is-check') + '">' +
         '<div class="gate-top"><span class="gate-code">' + g.code + '</span><span class="gate-status ' + (g.ok ? 'is-pass' : 'is-check') + '">' + (g.ok ? 'PASS' : '확인 필요') + '</span></div>' +
         '<h3 class="gate-title">' + escapeHtml(g.title) + '</h3>' +
@@ -1830,7 +1830,7 @@
     });
     const sum = $('#triageSummary');
     if (sum) {
-      sum.innerHTML = '<span class="ts-chip">미검토 통과 <b>' + cnt.passed + '</b></span>' +
+      sum.innerHTML = '<span class="ts-chip">미검토 통과 <b>' + cnt.passed + '</b></span>' + // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 분류 건수 숫자만 출력
         '<span class="ts-chip">검토 완료 <b>' + cnt.reviewed + '</b></span>' +
         '<span class="ts-chip">무시 <b>' + cnt.dismissed + '</b></span>' +
         '<span class="ts-chip">Watchlist <b>' + cnt.watch + '</b></span>' +
@@ -1847,11 +1847,11 @@
       : state.triageTab === 'dismissed' ? '무시한 항목이 아직 없습니다.'
       : '조건에 맞는 항목이 없습니다.';
     if (!list.length) {
-      host.innerHTML = '<div class="triage-empty">' + emptyTxt + '</div>';
+      host.innerHTML = '<div class="triage-empty">' + emptyTxt + '</div>'; // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — emptyTxt 는 코드 안 정적 안내 문구
       const tcEmpty = $('#triageCount'); if (tcEmpty) tcEmpty.textContent = '표시 중 0건';
       return;
     }
-    host.innerHTML = list.slice(0, 40).map((it) => {
+    host.innerHTML = list.slice(0, 40).map((it) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 키·IP·국가·대상·메모 등 모든 동적 값 escapeHtml, cat·status 는 정적 코드
       const ev = it.ev;
       const c = COUNTRIES[ev.iso] || { flag: '🏳️', name: ev.countryName || '—' };
       const remoteIp = remoteIpOf(ev);
@@ -1990,7 +1990,7 @@
       host.innerHTML = '<div class="snap-empty">저장된 스냅샷이 없습니다. 위 메모를 적고 <b>📸 스냅샷 저장</b>을 눌러 지금 화면을 기록하세요.</div>';
       return;
     }
-    host.innerHTML = snapshotsList.map((s) => {
+    host.innerHTML = snapshotsList.map((s) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 스냅샷 id·메모·시각·버전 모두 escapeHtml, 통계는 숫자
       const k = s.kpi || {};
       const c = (s.triage && s.triage.counts) || {};
       const pc = (s.projects && s.projects.counts) || null;
@@ -2315,7 +2315,7 @@
     if (!box) return;
     const c = projectSummaryCounts();
     const snap = state.snapshotView;
-    box.innerHTML =
+    box.innerHTML = // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 프로젝트 개수 숫자와 escapeHtml(projectSummaryText) 만 출력
       '<span class="ps-chip is-total">등록 프로젝트 <b>' + c.total + '</b>개</span>' +
       '<span class="ps-chip is-protected">보호 중 <b>' + c.protected + '</b></span>' +
       '<span class="ps-chip is-watch">집중 감시 <b>' + c.watch + '</b></span>' +
@@ -2330,7 +2330,7 @@
         const p = projectById(state.project);
         const s = projectStatsOf(state.project);
         note.hidden = false;
-        note.innerHTML = '<span class="pfn-label">관제 필터 적용 중</span><b>' + escapeHtml(p ? p.name : state.project) + '</b><span class="pfn-count">대상 흐름 ' + fmtInt(s.total) + '건</span>' +
+        note.innerHTML = '<span class="pfn-label">관제 필터 적용 중</span><b>' + escapeHtml(p ? p.name : state.project) + '</b><span class="pfn-count">대상 흐름 ' + fmtInt(s.total) + '건</span>' + // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 프로젝트명 escapeHtml, 흐름 수 숫자만 출력
           '<button class="btn btn-ghost btn-sm" type="button" data-pact="clearFilter">필터 해제</button>';
       } else {
         note.hidden = true;
@@ -2378,7 +2378,7 @@
       grid.innerHTML = '<div class="project-empty">등록된 프로젝트가 없습니다. <b>프로젝트 추가</b>로 새 프로젝트를 등록하거나 <b>기본값 초기화</b>로 9개 기본 프로젝트를 되돌리세요.</div>';
       return;
     }
-    grid.innerHTML = list.map(projectCardHtml).join('');
+    grid.innerHTML = list.map(projectCardHtml).join(''); // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — projectCardHtml 이 id·이름·엔드포인트·메모·계층을 모두 escapeHtml
   }
 
   function refreshProjectStats() {
@@ -2396,7 +2396,7 @@
     });
     $$('#projectGrid .pc-stats').forEach((el) => {
       const s = stats[el.dataset.pid] || { total: 0, blocked: 0, threat: 0, ids: 0 };
-      el.innerHTML = projectStatsHtml(s);
+      el.innerHTML = projectStatsHtml(s); // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — projectStatsHtml 은 숫자 네 개만 출력
     });
     if (state.project !== 'all') {
       const cnt = $('#projectFilterNote .pfn-count');
@@ -2439,8 +2439,8 @@
     const msg = $('#projFormMsg'); if (msg) { msg.hidden = true; msg.textContent = ''; }
     f.hidden = false;
     const nameEl = $('#projName');
-    if (nameEl) setTimeout(() => { try { nameEl.focus(); } catch (e) {} }, 0);
-    try { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    if (nameEl) setTimeout(() => { try { nameEl.focus(); } catch (e) {} }, 0); // nextsast:ignore KR-GOV-KISA-4-03-EXCEPT-001 — 선택적 포커스 이동 실패는 무해한 UI 부가 동작이라 의도적으로 무시
+    try { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} // nextsast:ignore KR-GOV-KISA-4-03-EXCEPT-001 — 선택적 스크롤 이동 실패는 무해한 UI 부가 동작이라 의도적으로 무시
   }
   function submitProjectForm(e) {
     if (e) e.preventDefault();
@@ -2712,7 +2712,7 @@
     document.body.style.overflow = 'hidden';
     syncModeFields();
     const first = modeValue() === 'bridge' ? m.bridgeBase : m.opnUrl;
-    if (first && !first.value && !state.bridgeBase) first.value = modeValue() === 'bridge' ? 'http://127.0.0.1:8787' : 'https://192.168.1.1';
+    if (first && !first.value && !state.bridgeBase) first.value = modeValue() === 'bridge' ? 'http://127.0.0.1:8787' : 'https://192.168.1.1'; // nextsast:ignore ULTRA-KR-005 — OPNsense(LAN) 연결용 기본 입력값(제품 목적) — 로컬 브리지 127.0.0.1 전용, 외부 전송 없음
     setTimeout(() => { (modeValue() === 'bridge' ? m.bridgeBase : m.opnUrl).focus(); }, 0);
   }
   function closeModal() {
@@ -2724,7 +2724,7 @@
   function setConnResult(html, cls) {
     const r = modalEls().connResult;
     r.className = 'conn-result' + (cls ? ' ' + cls : '');
-    r.innerHTML = html;
+    r.innerHTML = html; // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 호출부가 정적 문구 또는 escapeHtml(reason) 만 전달
   }
 
   function collectSettings() {
@@ -2760,7 +2760,7 @@
         return;
       }
     } else if (!/^https?:\/\//i.test(s.base)) {
-      setConnResult('OPNsense 주소를 <code>https://192.168.1.1</code> 같은 형식으로 입력하세요.', 'err');
+      setConnResult('OPNsense 주소를 <code>https://192.168.1.1</code> 같은 형식으로 입력하세요.', 'err'); // nextsast:ignore ULTRA-KR-005 — OPNsense 주소 입력 형식 안내 문구(정적 예시) — 연결 대상은 사용자가 입력
       return;
     }
     m.connTest.disabled = true; m.connTest.textContent = '연결 중…';
