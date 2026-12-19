@@ -533,6 +533,12 @@
     const h = HOSTS.find((x) => x.ip === ip);
     return { ip: ip, name: h ? h.name : '내부 호스트', role: h ? h.role : '' };
   }
+  // 원격 IP — 아웃바운드 이벤트(내부 호스트가 출발지)에서는 dst가 원격지(RFC 5737 문서용 대역)
+  function remoteIpOf(ev) {
+    const isInternal = (ip) => typeof ip === 'string' && ip.indexOf('192.168.10.') === 0;
+    if (isInternal(ev.src) && !isInternal(ev.dst)) return ev.dst;
+    return ev.src;
+  }
 
   function getFilteredEvents() {
     const q = state.search.trim().toLowerCase();
@@ -1805,6 +1811,7 @@
     host.innerHTML = list.slice(0, 40).map((it) => {
       const ev = it.ev;
       const c = COUNTRIES[ev.iso] || { flag: '🏳️', name: ev.countryName || '—' };
+      const remoteIp = remoteIpOf(ev);
       const stCls = 'is-' + it.status;
       const actions = snap
         ? '<div class="ti-snapnote">스냅샷 보기 중 — 분류 변경은 실시간으로 복귀한 뒤에 할 수 있습니다.</div>'
@@ -1824,7 +1831,7 @@
             '<span class="ti-time">' + fmtTime(it.lastTs) + '</span>' +
           '</div>' +
           '<div class="ti-grid">' +
-            '<span><em>원격 IP</em><b class="ti-ip">' + escapeHtml(ev.src) + '</b> ' + c.flag + ' ' + escapeHtml(ev.countryName || '') + ' ' + escapeHtml(ev.city || '') + '</span>' +
+            '<span><em>원격 IP</em><b class="ti-ip">' + escapeHtml(remoteIp) + '</b> ' + c.flag + ' ' + escapeHtml(ev.countryName || '') + ' ' + escapeHtml(ev.city || '') + '</span>' +
             '<span><em>내부 대상</em>' + escapeHtml(it.target) + '</span>' +
             '<span><em>횟수</em><b>' + fmtInt(it.count) + '회</b></span>' +
             (it.host ? '<span><em>호스트</em>' + escapeHtml(it.host.name) + '</span>' : '') +
@@ -1856,7 +1863,7 @@
     ed.hidden = false;
     const it = buildTriageItems(triageRecords).find((x) => x.key === key);
     const target = $('#triageMemoTarget');
-    if (target) target.textContent = '메모 대상: ' + (it ? it.ev.src + ' · ' + it.feed : key);
+    if (target) target.textContent = '메모 대상: ' + (it ? remoteIpOf(it.ev) + ' · ' + it.feed : key);
     const inp = $('#triageMemoInput');
     if (inp) { inp.value = (triageRecords[key] && triageRecords[key].memo) || ''; inp.focus(); }
   }
