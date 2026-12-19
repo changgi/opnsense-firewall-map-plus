@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Firewall Map+ — OPNsense 보안 관제 대시보드</title>
-<meta name="description" content="OPNsense 방화벽의 GeoIP 차단·Suricata IDS·CrowdSec 탐지·실시간 차단 로그를 세계 지도와 대한민국 지도 위에서 보는 보안 관제 대시보드 (데모 모드 + 실서버 API 연결 가이드).">
+<title>Firewall Map+ Archive Edition — OPNsense 보안 관제 대시보드</title>
+<meta name="description" content="OPNsense 방화벽의 GeoIP 차단·Suricata IDS·CrowdSec 탐지·실시간 차단 로그를 세계 지도와 대한민국 지도 위에서 보는 보안 관제 대시보드. Archive Edition — 관제 3인방(십이지파 프렌즈)·오늘의 보안 일지·관제 게이트 12·24시간 타임라인 리플레이 (데모 모드 + 실서버 API 연결 가이드).">
 <meta name="theme-color" content="#050915">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050a18'/%3E%3Cpath d='M16 3l10 4v8c0 6.2-4.2 10.9-10 13-5.8-2.1-10-6.8-10-13V7z' fill='none' stroke='%234fd8ff' stroke-width='2'/%3E%3Ccircle cx='16' cy='15' r='3' fill='%234fd8ff'/%3E%3C/svg%3E">
@@ -36,6 +36,12 @@
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5L12 4l8 7.5M6.5 10v9.5h11V10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M11 12l8-8M16 7l3 3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.5 8.5V6.4A2.4 2.4 0 0 0 13.1 4H6.4A2.4 2.4 0 0 0 4 6.4v6.7a2.4 2.4 0 0 0 2.4 2.4h2.1" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.4 4.4L19 6.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.8h6.5L18 8.3V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.8a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M13.5 3.8V8.5H18M9 12.5h6M9 16h6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.2V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.4" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.2 19.4c.6-3.2 2.9-5 5.3-5s4.7 1.8 5.3 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="17.4" cy="9.6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.6 14.7c2.2.2 3.8 1.7 4.3 4.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-gate" viewBox="0 0 24 24"><path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h11A1.5 1.5 0 0 1 19 5.5V20M3.5 20h17M9 20v-5h6v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </defs>
 </svg>
 
@@ -51,14 +57,17 @@
       </svg>
       <span class="brand-text">
         <span class="brand-name">Firewall Map+</span>
-        <span class="brand-sub">OPNsense Security Console</span>
+        <span class="brand-sub">OPNsense · Archive Edition</span>
       </span>
     </a>
     <nav class="topnav" aria-label="섹션 이동">
+      <a href="#crew">관제 3인방</a>
+      <a href="#journal">관제 일지</a>
       <a href="#map">위협 지도</a>
       <a href="#detect">탐지 엔진</a>
       <a href="#geoip">GeoIP 차단</a>
       <a href="#logs">차단 로그</a>
+      <a href="#gates">게이트 12</a>
       <a href="#api">API 연결</a>
     </nav>
     <div class="topbar-right">
@@ -75,6 +84,7 @@
   <section class="hero" id="top" aria-labelledby="hero-title">
     <div class="wrap hero-grid">
       <div>
+        <p class="edition-line"><span class="edition-tag">Archive Edition · v2.0</span><span class="edition-name">기록으로 남기는 방화벽 — 우리만의 특별판</span></p>
         <p class="eyebrow">OPNsense · Firewall Map+ · Security Operations</p>
         <h1 id="hero-title">방화벽의 모든 연결을, <em>한 장의 지도</em> 위에.</h1>
         <p class="lede">GeoIP 국가 차단, Suricata IDS, CrowdSec이 실시간으로 막아낸 흐름을 세계 지도와 대한민국 지도 위에서 따라갑니다. 지금은 시연용 합성 데이터가 흐르는 <strong>데모 모드</strong>이고, OPNsense 실서버 API에 붙이면 같은 화면이 실제 로그로 채워집니다.</p>
@@ -90,6 +100,7 @@
           <li><span class="tick" aria-hidden="true"></span>차단 엔진 <strong>3종</strong> · GeoIP · Suricata · CrowdSec</li>
           <li><span class="tick" aria-hidden="true"></span>지도 <strong>176</strong>개국 + 한국 <strong>17</strong>개 시도</li>
           <li><span class="tick" aria-hidden="true"></span>샘플링 <strong>2초</strong> · 외부 CDN <strong>0</strong></li>
+          <li><span class="tick" aria-hidden="true"></span>특별판 <strong>관제 3인방</strong> · 보안 일지 · 게이트 <strong>12</strong></li>
         </ul>
       </div>
       <aside class="hero-panel" aria-label="관제 상태 요약">
@@ -101,6 +112,7 @@
         <div class="hp-row"><span class="k">Suricata</span><span class="v on">IDS 관찰 중 · ET Open</span></div>
         <div class="hp-row"><span class="k">CrowdSec</span><span class="v on">LAPI · 커뮤니티 블록리스트</span></div>
         <div class="hp-row"><span class="k">마지막 동기화</span><span class="v" id="hpSync">--:--:--</span></div>
+        <div class="hp-row"><span class="k">관제 3인방</span><span class="v on">십이지파 프렌즈</span></div>
       </aside>
     </div>
   </section>
@@ -109,6 +121,114 @@
   <section class="section" aria-label="핵심 지표" style="padding-top:0">
     <div class="wrap">
       <div class="kpi-grid" id="kpiGrid"></div>
+    </div>
+  </section>
+
+  <!-- ── 관제 3인방 ── 십이지파 프렌즈 ───────────────────────────────── -->
+  <section class="section crew-section" id="crew" aria-labelledby="crew-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">관제 3인방 · 십이지파 프렌즈</p>
+          <h2 id="crew-title">관제 3인방 — 안내 · 관찰 · 기록</h2>
+        </div>
+        <p class="section-sub"><b>십이지파 프렌즈</b> 셋이 이 방화벽 화면을 함께 지켜봅니다. <b>피클</b>은 길을 안내하고, <b>푸름이</b>는 데이터를 읽어 한 줄로 말하고, <b>호롱이</b>는 일지로 남깁니다.</p>
+      </div>
+
+      <div class="crew-grid">
+        <article class="crew-card crew-pickle" aria-labelledby="crewNamePickle">
+          <div class="crew-figure">
+            <svg class="crew-svg" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false" data-char="harit">
+              <defs><clipPath id="clip-b-harit"><path d="M 512.0 312.0 C 489.3 312.0 475.7 257.3 444.0 250.0 C 412.3 242.7 356.0 243.7 322.0 268.0 C 288.0 292.3 251.7 347.3 240.0 396.0 C 228.3 444.7 236.0 504.7 252.0 560.0 C 268.0 615.3 303.3 681.7 336.0 728.0 C 368.7 774.3 418.7 814.0 448.0 838.0 C 477.3 862.0 490.7 872.0 512.0 872.0 C 533.3 872.0 546.7 862.0 576.0 838.0 C 605.3 814.0 655.3 774.3 688.0 728.0 C 720.7 681.7 756.0 615.3 772.0 560.0 C 788.0 504.7 795.7 444.7 784.0 396.0 C 772.3 347.3 736.0 292.3 702.0 268.0 C 668.0 243.7 611.7 242.7 580.0 250.0 C 548.3 257.3 534.7 312.0 512.0 312.0 Z"/></clipPath><g clip-path="url(#clip-b-harit)"><ellipse cx="512" cy="800" rx="520" ry="230" fill="#0B1020" opacity="0.12"/></g></defs><path d="M 512.0 312.0 C 489.3 312.0 475.7 257.3 444.0 250.0 C 412.3 242.7 356.0 243.7 322.0 268.0 C 288.0 292.3 251.7 347.3 240.0 396.0 C 228.3 444.7 236.0 504.7 252.0 560.0 C 268.0 615.3 303.3 681.7 336.0 728.0 C 368.7 774.3 418.7 814.0 448.0 838.0 C 477.3 862.0 490.7 872.0 512.0 872.0 C 533.3 872.0 546.7 862.0 576.0 838.0 C 605.3 814.0 655.3 774.3 688.0 728.0 C 720.7 681.7 756.0 615.3 772.0 560.0 C 788.0 504.7 795.7 444.7 784.0 396.0 C 772.3 347.3 736.0 292.3 702.0 268.0 C 668.0 243.7 611.7 242.7 580.0 250.0 C 548.3 257.3 534.7 312.0 512.0 312.0 Z" fill="#FF5C8A"/><path d="M 342 336 C 300 372 276 428 274 492 C 292 440 324 398 370 370 Z" fill="#FFFFFF" opacity="0.22" transform="translate(0.0 0.0) rotate(-25 512 560)"/><g clip-path="url(#clip-b-harit)"><ellipse cx="300.0" cy="632" rx="54" ry="30" fill="#FF6F8E" opacity="0.3"/><ellipse cx="724.0" cy="632" rx="54" ry="30" fill="#FF6F8E" opacity="0.3"/></g><g transform="rotate(-4 420 522)"><ellipse cx="420" cy="522" rx="56" ry="74" fill="#FFFFFF"/><ellipse cx="420.0" cy="524.0" rx="30" ry="42" fill="#1B2030"/><circle cx="409.8" cy="506.4" r="10.8" fill="#FFFFFF"/><circle cx="429.0" cy="538.3" r="4.8" fill="#FFFFFF" opacity="0.9"/></g><g transform="rotate(4 604 522)"><ellipse cx="604" cy="522" rx="56" ry="74" fill="#FFFFFF"/><ellipse cx="604.0" cy="524.0" rx="30" ry="42" fill="#1B2030"/><circle cx="593.8" cy="506.4" r="10.8" fill="#FFFFFF"/><circle cx="613.0" cy="538.3" r="4.8" fill="#FFFFFF" opacity="0.9"/></g><path d="M 484 628 Q 512 622 540 628 Q 538 654 512 654 Q 486 654 484 628 Z" fill="#3A2233"/><ellipse cx="512" cy="646.7" rx="12.9" ry="7.3" fill="#FF8FA3"/>
+            </svg>
+          </div>
+          <div class="crew-body">
+            <div class="crew-name-row">
+              <h3 class="crew-name" id="crewNamePickle">피클</h3>
+              <span class="crew-char">하트콩</span>
+              <span class="crew-role is-guide">안내</span>
+            </div>
+            <p class="bubble" id="crewSayPickle">지금은 데모 데이터예요. API 연결로 실서버에 붙이면 같은 화면이 실제 로그로 채워져요.</p>
+          </div>
+        </article>
+
+        <article class="crew-card crew-pureumi" aria-labelledby="crewNamePureumi">
+          <div class="crew-figure">
+            <svg class="crew-svg" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false" data-char="nemo">
+              <defs><clipPath id="clip-b-nemo"><path d="M 388 316 H 636 A 146 146 0 0 1 782 462 V 712 A 146 146 0 0 1 636 858 H 388 A 146 146 0 0 1 242 712 V 462 A 146 146 0 0 1 388 316 Z"/></clipPath><g clip-path="url(#clip-b-nemo)"><ellipse cx="512" cy="830" rx="520" ry="180" fill="#0B1020" opacity="0.16"/></g></defs><circle cx="330" cy="330" r="84" fill="#2F5BFF"/><circle cx="694" cy="330" r="84" fill="#2F5BFF"/><path d="M 388 316 H 636 A 146 146 0 0 1 782 462 V 712 A 146 146 0 0 1 636 858 H 388 A 146 146 0 0 1 242 712 V 462 A 146 146 0 0 1 388 316 Z" fill="#2F5BFF"/><circle cx="330" cy="332" r="40" fill="#7E9BFF" opacity="0.75"/><circle cx="694" cy="332" r="40" fill="#7E9BFF" opacity="0.75"/><path d="M 320 400 C 288 440 274 490 276 546 C 292 502 318 466 356 442 Z" fill="#FFFFFF" opacity="0.22" transform="translate(0.0 0.0) rotate(-25 512 560)"/><g clip-path="url(#clip-b-nemo)"><ellipse cx="318.0" cy="654" rx="50" ry="28" fill="#9AB0FF" opacity="0.75"/><ellipse cx="706.0" cy="654" rx="50" ry="28" fill="#9AB0FF" opacity="0.75"/></g><g transform="rotate(-3 424 556)"><ellipse cx="424" cy="556" rx="56" ry="74" fill="#FFFFFF"/><ellipse cx="424.0" cy="558.0" rx="30" ry="42" fill="#1B2030"/><circle cx="413.8" cy="540.4" r="10.8" fill="#FFFFFF"/><circle cx="433.0" cy="572.3" r="4.8" fill="#FFFFFF" opacity="0.9"/></g><g transform="rotate(3 600 556)"><ellipse cx="600" cy="556" rx="56" ry="74" fill="#FFFFFF"/><ellipse cx="600.0" cy="558.0" rx="30" ry="42" fill="#1B2030"/><circle cx="589.8" cy="540.4" r="10.8" fill="#FFFFFF"/><circle cx="609.0" cy="572.3" r="4.8" fill="#FFFFFF" opacity="0.9"/></g><path d="M 482 650 Q 497.0 672 512 650 Q 527.0 672 542 650" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="crew-body">
+            <div class="crew-name-row">
+              <h3 class="crew-name" id="crewNamePureumi">푸름이</h3>
+              <span class="crew-char">네모콩</span>
+              <span class="crew-role is-observe">관찰</span>
+            </div>
+            <p class="bubble" id="crewSayPureumi">오늘 차단 0건 중 GeoIP가 0건(0.0%)을 막았어요.</p>
+          </div>
+        </article>
+
+        <article class="crew-card crew-horongi" aria-labelledby="crewNameHorongi">
+          <div class="crew-figure">
+            <svg class="crew-svg" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false" data-char="bangul">
+              <defs><clipPath id="clip-b-bangul"><path d="M 512.0 268.0 C 542.7 268.0 581.0 274.7 604.0 296.0 C 627.0 317.3 630.0 360.0 650.0 396.0 C 670.0 432.0 705.7 471.0 724.0 512.0 C 742.3 553.0 761.3 596.3 760.0 642.0 C 758.7 687.7 740.7 750.0 716.0 786.0 C 691.3 822.0 646.0 843.3 612.0 858.0 C 578.0 872.7 545.3 874.0 512.0 874.0 C 478.7 874.0 446.0 872.7 412.0 858.0 C 378.0 843.3 332.7 822.0 308.0 786.0 C 283.3 750.0 265.3 687.7 264.0 642.0 C 262.7 596.3 281.7 553.0 300.0 512.0 C 318.3 471.0 354.0 432.0 374.0 396.0 C 394.0 360.0 397.0 317.3 420.0 296.0 C 443.0 274.7 481.3 268.0 512.0 268.0 Z"/></clipPath><g clip-path="url(#clip-b-bangul)"><ellipse cx="512" cy="800" rx="520" ry="220" fill="#0B1020" opacity="0.14"/></g></defs><path d="M 512 276 C 512 214 548 176 596 178 C 636 180 656 214 634 240" fill="none" stroke="#FF7A1A" stroke-width="30" stroke-linecap="round"/><circle cx="622" cy="250" r="34" fill="#FF7A1A"/><circle cx="612" cy="240" r="12" fill="#FFFFFF" opacity="0.55"/><path d="M 512.0 268.0 C 542.7 268.0 581.0 274.7 604.0 296.0 C 627.0 317.3 630.0 360.0 650.0 396.0 C 670.0 432.0 705.7 471.0 724.0 512.0 C 742.3 553.0 761.3 596.3 760.0 642.0 C 758.7 687.7 740.7 750.0 716.0 786.0 C 691.3 822.0 646.0 843.3 612.0 858.0 C 578.0 872.7 545.3 874.0 512.0 874.0 C 478.7 874.0 446.0 872.7 412.0 858.0 C 378.0 843.3 332.7 822.0 308.0 786.0 C 283.3 750.0 265.3 687.7 264.0 642.0 C 262.7 596.3 281.7 553.0 300.0 512.0 C 318.3 471.0 354.0 432.0 374.0 396.0 C 394.0 360.0 397.0 317.3 420.0 296.0 C 443.0 274.7 481.3 268.0 512.0 268.0 Z" fill="#FF7A1A"/><path d="M 356 400 C 326 448 306 512 306 574 C 326 520 360 470 404 436 Z" fill="#FFFFFF" opacity="0.22" transform="translate(0.0 0.0) rotate(-25 512 560)"/><g clip-path="url(#clip-b-bangul)"><ellipse cx="308.0" cy="672" rx="52" ry="29" fill="#FF6F8E" opacity="0.3"/><ellipse cx="716.0" cy="672" rx="52" ry="29" fill="#FF6F8E" opacity="0.3"/></g><g transform="rotate(-4 424 574)"><ellipse cx="424" cy="574" rx="56" ry="74" fill="#FFFFFF"/><ellipse cx="424.0" cy="576.0" rx="30" ry="42" fill="#1B2030"/><circle cx="413.8" cy="558.4" r="10.8" fill="#FFFFFF"/><circle cx="433.0" cy="590.3" r="4.8" fill="#FFFFFF" opacity="0.9"/></g><g transform="rotate(4 600 574)"><ellipse cx="600" cy="574" rx="56" ry="74" fill="#FFFFFF"/><ellipse cx="600.0" cy="576.0" rx="30" ry="42" fill="#1B2030"/><circle cx="589.8" cy="558.4" r="10.8" fill="#FFFFFF"/><circle cx="609.0" cy="590.3" r="4.8" fill="#FFFFFF" opacity="0.9"/></g><path d="M 480 664 Q 512 690 544 664" fill="none" stroke="#5A2500" stroke-width="11" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="crew-body">
+            <div class="crew-name-row">
+              <h3 class="crew-name" id="crewNameHorongi">호롱이</h3>
+              <span class="crew-char">방울콩</span>
+              <span class="crew-role is-record">기록</span>
+            </div>
+            <p class="bubble" id="crewSayHorongi">관제 일지를 복사해 보고에 붙이면 돼요.</p>
+            <a class="crew-link" href="#journal">관제 일지 보기 <svg width="14" height="14" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 관제 일지 ────────────────────────────────────────────────────── -->
+  <section class="section" id="journal" aria-labelledby="journal-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Daily Security Journal</p>
+          <h2 id="journal-title">오늘의 보안 일지</h2>
+        </div>
+        <p class="section-sub">화면에 흐르는 데이터에서 자동으로 계산해 만든 오늘의 관제 일지입니다. <b>복사</b>해 보고에 붙이거나 <b>.md</b> 파일로 내려받으세요.</p>
+      </div>
+
+      <div class="journal-grid">
+        <article class="card journal-card" aria-labelledby="journalDocTitle">
+          <div class="card-head">
+            <h3 id="journalDocTitle"><span class="title-ico" aria-hidden="true"><svg><use href="#i-file"/></svg></span>관제 일지<span class="live-pill is-demo" id="journalPill"><span class="dot" aria-hidden="true"></span><span id="journalPillText">DEMO · 자동 계산</span></span></h3>
+            <div class="journal-actions">
+              <button class="btn btn-primary btn-sm" id="journalCopy" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>복사
+              </button>
+              <button class="btn btn-ghost btn-sm" id="journalDownload" type="button">
+                <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>.md 다운로드
+              </button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="journal-doc" id="journalDoc" aria-live="polite"></div>
+            <p class="demo-note">데모(합성) 데이터 기준 · LIVE 모드에서는 실로그로 갱신</p>
+          </div>
+        </article>
+
+        <aside class="card journal-side" aria-label="관제 일지 사용법">
+          <h3><span class="title-ico" aria-hidden="true"><svg><use href="#i-clock"/></svg></span>이렇게 쓰세요</h3>
+          <ol class="journal-steps">
+            <li><b>복사</b> — 클립보드에 Markdown으로 들어가요. 메신저·노션·보고서에 그대로 붙이면 됩니다.</li>
+            <li><b>.md 다운로드</b> — 오늘 날짜 파일명으로 저장돼요. 기록으로 남겨 두고 내일과 비교하세요.</li>
+            <li><b>자동 계산</b> — 차단 건수·엔진 분해·최다 차단 국가·최다 Suricata 시그니처를 화면의 데이터에서 매번 다시 계산합니다.</li>
+          </ol>
+          <p class="demo-note">일지에는 합성 IP·국가·시그니처만 들어가며, API 키·비밀값은 포함되지 않습니다.</p>
+        </aside>
+      </div>
+      <div class="toast" id="journalToast" role="status" aria-live="polite" hidden></div>
     </div>
   </section>
 
@@ -357,6 +477,89 @@
     </div>
   </section>
 
+  <!-- ── 24시간 타임라인 리플레이 ───────────────────────────────────── -->
+  <section class="section" id="replay" aria-labelledby="replay-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">24h Timeline Replay</p>
+          <h2 id="replay-title">24시간 타임라인 리플레이</h2>
+        </div>
+        <p class="section-sub">시간대별 차단 건수를 막대로 그리고, <b>재생</b> 버튼과 슬라이더로 오늘 하루를 되짚습니다.</p>
+      </div>
+
+      <div class="card replay-card">
+        <div class="replay-head">
+          <div class="replay-now">
+            <span class="replay-hour" id="replayHour">00시</span>
+            <span class="replay-meta" id="replayMeta">차단 0건</span>
+          </div>
+          <button class="btn btn-primary" id="replayToggle" type="button" aria-pressed="false">
+            <svg class="ico" aria-hidden="true"><use href="#i-play"/></svg><span id="replayToggleLabel">재생</span>
+          </button>
+        </div>
+        <div class="replay-chart" id="replayChart" role="img" aria-label="시간대별 차단 건수 막대 그래프"></div>
+        <div class="replay-axis" id="replayAxis" aria-hidden="true"></div>
+        <div class="replay-scrub">
+          <label for="replayRange">시간대</label>
+          <input class="replay-range" id="replayRange" type="range" min="0" max="23" step="1" value="0" aria-label="리플레이 시간대 선택">
+        </div>
+        <p class="demo-note" id="replayNote">데모(합성) 분포 기준 · LIVE 모드에서는 실로그 시각으로 다시 계산합니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 관제 게이트 12 ─────────────────────────────────────────────── -->
+  <section class="section" id="gates" aria-labelledby="gates-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Control Gates · FWG-01 ~ FWG-12</p>
+          <h2 id="gates-title">관제 게이트 12</h2>
+        </div>
+        <p class="section-sub">이 화면이 실제로 지키는 것 12가지를 우리식 게이트 표기(FWG-01~FWG-12)로 적었습니다. 판정은 이 페이지의 실시간 상태와 QA·design-17 실측으로 확인된 사실만 담았습니다.</p>
+      </div>
+
+      <div class="gate-summary" id="gateSummary" aria-live="polite"></div>
+      <ol class="gate-grid" id="gateGrid"></ol>
+    </div>
+  </section>
+
+  <!-- ── 우리 보안 스택 ─────────────────────────────────────────────── -->
+  <section class="section" id="stack" aria-labelledby="stack-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Same Team · Verified Links</p>
+          <h2 id="stack-title">우리 보안 스택</h2>
+        </div>
+        <p class="section-sub">같은 팀이 만든 도구입니다. 링크와 수치는 실제로 확인된 것만 적었습니다.</p>
+      </div>
+
+      <div class="stack-grid">
+        <a class="stack-card" href="https://nextsast.archives.ai.kr/" target="_blank" rel="noopener noreferrer">
+          <span class="stack-tag">SAST</span>
+          <h3>NextSAST</h3>
+          <p>소스코드 취약점(SAST) 검사 도구 — 테스트 1,031 passed · API 213개 · v7.1.0</p>
+          <span class="stack-go">nextsast.archives.ai.kr <svg aria-hidden="true"><use href="#i-external"/></svg></span>
+        </a>
+        <a class="stack-card" href="https://changgi.archives.ai.kr/zero-leak/privacy.html" target="_blank" rel="noopener noreferrer">
+          <span class="stack-tag">Chrome 확장</span>
+          <h3>Zero-Leak AI Guard</h3>
+          <p>13종 민감정보를 브라우저 안에서 로컬 탐지·가명 치환·복원 — v1.0.0</p>
+          <span class="stack-go">개인정보처리방침 <svg aria-hidden="true"><use href="#i-external"/></svg></span>
+        </a>
+        <a class="stack-card" href="https://archive-tools-web.archives.ai.kr/" target="_blank" rel="noopener noreferrer">
+          <span class="stack-tag">기록</span>
+          <h3>archive-tools</h3>
+          <p>기록·고문서 아카이브 조사·수집용 Claude 플러그인 모음</p>
+          <span class="stack-go">archive-tools-web.archives.ai.kr <svg aria-hidden="true"><use href="#i-external"/></svg></span>
+        </a>
+      </div>
+      <p class="demo-note">※ 링크는 각 도구의 공개 페이지로 새 창에서 열립니다.</p>
+    </div>
+  </section>
+
   <!-- ── OPNsense API 연결 가이드 ───────────────────────────────────── -->
   <section class="section" id="api" aria-labelledby="api-title">
     <div class="wrap">
@@ -424,8 +627,8 @@ node tools/opnsense-bridge.mjs</code></pre>
           <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0d1730" stroke="#22345c"/><path d="M20 6.5l11 4.4v7.6c0 6.3-4.5 11.2-11 13.5-6.5-2.3-11-7.2-11-13.5v-7.6z" fill="none" stroke="#4fd8ff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="20" cy="18.5" r="3.4" fill="#4fd8ff"/></svg>
           Firewall Map+
         </div>
-        <p style="margin-top:10px">OPNsense의 GeoIP 차단·Suricata IDS·CrowdSec·방화벽 로그를 한 화면에서 보는 보안 관제 대시보드입니다. <a href="https://github.com/claudioguareschi/opnsense-dashboard-plus" target="_blank" rel="noopener noreferrer">opnsense-dashboard-plus</a>의 Firewall Map+에서 영감을 받아 독립적으로 구현했습니다.</p>
-        <p class="footer-meta" style="margin-top:10px">버전 v1.0.0 · 2026-12-19 빌드</p>
+        <p style="margin-top:10px">OPNsense의 GeoIP 차단·Suricata IDS·CrowdSec·방화벽 로그를 한 화면에서 보는 보안 관제 대시보드입니다. 기록으로 남기는 우리만의 특별판 <b>Archive Edition</b> — 관제 3인방(십이지파 프렌즈)·오늘의 보안 일지·관제 게이트 12·24시간 타임라인 리플레이를 담았습니다. <a href="https://github.com/claudioguareschi/opnsense-dashboard-plus" target="_blank" rel="noopener noreferrer">opnsense-dashboard-plus</a>의 Firewall Map+에서 영감을 받아 독립적으로 구현했습니다.</p>
+        <p class="footer-meta" style="margin-top:10px">버전 v2.0.0 · Archive Edition · 2026-12-19 빌드</p>
       </div>
       <div class="footer-col">
         <h2>자료 · 링크</h2>
@@ -445,7 +648,7 @@ node tools/opnsense-bridge.mjs</code></pre>
       </div>
     </div>
     <div class="footer-bottom">
-      <span>Firewall Map+ · OPNsense Security Console · 외부 CDN·외부 폰트 0</span>
+      <span>Firewall Map+ Archive Edition · 관제 3인방(십이지파 프렌즈) · 오늘의 보안 일지 · 관제 게이트 12</span>
       <span>데모 모드 · 실서버 연결은 상단 “API 연결”에서</span>
     </div>
   </div>

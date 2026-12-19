@@ -1,7 +1,9 @@
-# Firewall Map+ — OPNsense 보안 관제 대시보드
+# Firewall Map+ Archive Edition — OPNsense 보안 관제 대시보드
 
 OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 차단 현황, Suricata IDS · CrowdSec 탐지, 실시간 차단 로그를 한 화면에서 보는 **정적 웹 대시보드**입니다.
 외부 CDN·외부 폰트·프레임워크 **0** — HTML/CSS/JS와 인라인 SVG 지도만으로 동작합니다.
+
+**Archive Edition (v2.0.0) — 기록으로 남기는 방화벽, 우리만의 특별판**을 더했습니다: 관제 3인방(십이지파 프렌즈 — 피클·푸름이·호롱이) · 오늘의 보안 일지(복사 · .md 다운로드) · 관제 게이트 12(FWG-01~FWG-12) · 24시간 타임라인 리플레이 · 우리 보안 스택.
 
 - 라이브: https://changgi.github.io/opnsense-firewall-map-plus/
 - 영감을 준 프로젝트: [claudioguareschi/opnsense-dashboard-plus](https://github.com/claudioguareschi/opnsense-dashboard-plus) (BSD-2-Clause) — 독립 구현이며 원본 코드를 포함하지 않습니다.
@@ -24,6 +26,11 @@ OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 �
 | **필터·검색** | 트래픽 종류 칩, 서비스, 국가, 자유 검색(IP·국가·도시·ASN·서비스·규칙) |
 | **OPNsense 실서버 API 연결** | 데모 모드 ↔ **LIVE(실서버)** 모드. 로컬 브리지(`tools/opnsense-bridge.mjs`)로 OPNsense 방화벽 로그를 읽어옵니다 |
 | **접근성** | 키보드 포커스, 스킵 링크, `prefers-reduced-motion`, 44px 터치 타겟, WCAG AA 명도 대비, 모바일 390px 대응 |
+| **관제 3인방 (Archive Edition)** | 십이지파 프렌즈 3종을 인라인 SVG로 — 피클(하트콩 · 안내) · 푸름이(네모콩 · 관찰: 실제 수치 계산) · 호롱이(방울콩 · 기록) |
+| **오늘의 보안 일지 (Archive Edition)** | 현재 데이터로 자동 생성 — 날짜 · 오늘 차단 · 엔진별 분해 · 최다 차단 국가·비중 · 최다 Suricata 시그니처 · 추적 위협 IP · 지금 확인할 일. **복사**(클립보드+토스트) · **.md 다운로드**(Blob) |
+| **관제 게이트 12 (Archive Edition)** | FWG-01~FWG-12 — GeoIP 10개국 · Suricata · CrowdSec · 로그+CSV · 2초 샘플링 · RFC 5737 표기 · 브리지 · 390px 넘침 0 · 44px 터치 · WCAG AA · 외부 CDN 0 · QA/design-17 — PASS와 근거 |
+| **24시간 타임라인 리플레이 (Archive Edition)** | 시간대별 차단 건수 막대 24칸 + 재생/일시정지 + 시간대 슬라이더 |
+| **우리 보안 스택 (Archive Edition)** | 같은 팀 도구 카드 3종 — NextSAST · Zero-Leak AI Guard · archive-tools (공개 링크 확인분) |
 
 ## 데모 모드 vs 실서버(LIVE) 모드
 
@@ -88,5 +95,6 @@ docs/
 
 ## 검수
 
-- Playwright 실검수 27개 항목 ALL PASS — 데스크톱 1920×1080 · 모바일 390×844 (가로 넘침 0, 콘솔 오류 0, 44px 터치 타겟 100%, 인터랙션·CSV·모달·브리지 LIVE 전환)
-- 디자인 17선 자동 감사 `design_17_audit.py`: **100.0 / 100 (A+)**
+- Playwright 실검수 **50개 항목 ALL PASS** — 데스크톱 1920×1080 · 모바일 390×844 (가로 넘침 0, 콘솔 오류 0, 44px 터치 타겟 100%, 인터랙션·CSV·모달·브리지 LIVE 전환 + 관제 3인방·관제 일지 복사/다운로드·게이트 12·타임라인 재생)
+- 디자인 17선 자동 감사 `design_17_audit.py`: **100.0 / 100 (A+)** — 명도 대비 690/690 · 44px 터치 77/77
+- 버전: v2.0.0 Archive Edition (2026-12-19)
