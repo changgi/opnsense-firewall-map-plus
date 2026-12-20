@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "_note": "게이트 결함 주입 자기시험 스펙 — opnsense-firewall-map-plus. '결함이 있을 때 빨강 / 없을 때 초록'을 한 쌍으로 둔다. 실행: python3 scripts/gate_selftest.py (scripts/ 기준 ../ 가 저장소 뿌리, node 가 PATH 에 있어야 한다). 게이트는 tests/bridge-gate.test.mjs (node --test) — 로컬 브리지의 루프백 바인딩 · CORS 허용 출처 · GET 전용 · 키 비로그 · fail-closed · 대시보드 로컬 주소 검사. 실측(2026-12-20): 5 tests · 5 pass.",
+  "root": "..",
+  "timeout": 120,
+  "cases": [
+    {
+      "id": "clean-bridge-gate-tests",
+      "why": "망가뜨리지 않은 상태에서 브리지 보안 가드 시험 5개(루프백 기본 바인딩 · health 200/CORS 허용 출처/낯선 출처 차단/GET 전용 405/404 · 키·시크릿 비로그 · 환경변수 누락 exit 2 · 대시보드 로컬 주소 검사)가 초록인가",
+      "mutations": [],
+      "gate": "node --test tests/bridge-gate.test.mjs",
+      "expect": {
+        "exit": "zero"
+      }
+    },
+    {
+      "id": "bridge-default-host-exposed",
+      "why": "브리지 기본 바인딩을 0.0.0.0 으로 바꾸면(같은 네트워크의 누구나 OPNsense 로그 프록시에 닿는 노출 회귀 · CWE-1327) 시험이 0이 아닌 코드로 멈추는가",
+      "mutations": [
+        {
+          "file": "tools/opnsense-bridge.mjs",
+          "find": "const HOST = process.env.BRIDGE_HOST || '127.0.0.1';",
+          "replace": "const HOST = process.env.BRIDGE_HOST || '0.0.0.0';"
+        }
+      ],
+      "gate": "node --test tests/bridge-gate.test.mjs",
+      "expect": {
+        "exit": "nonzero"
+      }
+    },
+    {
+      "id": "cors-allowlist-widened",
+      "why": "allowedOrigin 의 허용 출처 검사를 빼면(아무 웹사이트나 방문자 브라우저에서 로컬 브리지 로그를 읽는 CORS 회귀 · CWE-942) 시험이 0이 아닌 코드로 멈추는가",
+      "mutations": [
+        {
+          "file": "tools/opnsense-bridge.mjs",
+          "find": "  if (ALLOW_ORIGINS.has(origin)) return origin;",
+          "replace": "  return origin;"
+        }
+      ],
+      "gate": "node --test tests/bridge-gate.test.mjs",
+      "expect": {
+        "exit": "nonzero"
+      }
+    },
+    {
+      "id": "method-guard-removed",
+      "why": "브리지의 GET 전용 검사를 빼면(쓰기 메서드가 읽기 전용 브리지 경로로 들어오는 회귀 · CWE-650) 시험이 0이 아닌 코드로 멈추는가",
+      "mutations": [
+        {
+          "file": "tools/opnsense-bridge.mjs",
+          "find": "  if (req.method !== 'GET') {",
+          "replace": "  if (false) {"
+        }
+      ],
+      "gate": "node --test tests/bridge-gate.test.mjs",
+      "expect": {
+        "exit": "nonzero"
+      }
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "updated": "2026-12-20",
+  "note": "문서에 적힌 수치의 '지금 값'과 '지난 값'. 지난 값이 현재 주장으로 남아 있으면 scripts/verify_doc_sync.py 가 잡는다. 값은 README 와 저장소 실물에서 다시 잰 것만 적는다(2026-12-20).",
+  "scan": [
+    "README.md"
+  ],
+  "history_window_lines": 6,
+  "history_markers": [
+    "\\b20\\d{2}-\\d{2}-\\d{2}\\b",
+    "\\b20\\d{2}\\.\\s?\\d{2}\\.\\s?\\d{2}\\b",
+    "\\b20\\d{2}년\\s?\\d{1,2}월",
+    "\\b[0-9a-f]{7,40}\\b"
+  ],
+  "keep_marker": "doc-sync:keep",
+  "exempt_files": {},
+  "history_files": {},
+  "facts": [
+    {
+      "id": "world-countries",
+      "project": "opnsense-firewall-map-plus",
+      "label": "세계 지도 국가 수 (assets/world-map-data.js FW_WORLD.countries)",
+      "value": "176",
+      "as_of": "2026-12-20",
+      "source": "README 「세계 지도(176개국)」 ↔ assets/world-map-data.js FW_WORLD.countries = 176 (Natural Earth 110m)",
+      "stale": [
+        "175개국",
+        "174개국",
+        "177개국"
+      ],
+      "severity": "fail",
+      "why": "지도 데이터를 바꾸면서 README 수를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import json,pathlib;t=pathlib.Path('assets/world-map-data.js').read_text(encoding='utf-8');print(len(json.loads(t.split('=',1)[1].strip().rstrip(';'))['countries']))\""
+      }
+    },
+    {
+      "id": "korea-provinces",
+      "project": "opnsense-firewall-map-plus",
+      "label": "대한민국 시도 수 (assets/korea-map-data.js FW_KOREA.provinces)",
+      "value": "17",
+      "as_of": "2026-12-20",
+      "source": "README 「17개 시도」 ↔ assets/korea-map-data.js FW_KOREA.provinces = 17 (Natural Earth 10m)",
+      "stale": [
+        "16개 시도",
+        "18개 시도",
+        "15개 시도"
+      ],
+      "severity": "fail",
+      "why": "시도 경계 데이터를 바꾸면서 README 수를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import json,pathlib;t=pathlib.Path('assets/korea-map-data.js').read_text(encoding='utf-8');print(len(json.loads(t.split('=',1)[1].strip().rstrip(';'))['provinces']))\""
+      }
+    },
+    {
+      "id": "fwg-gates",
+      "project": "opnsense-firewall-map-plus",
+      "label": "관제 게이트 수 (assets/app.js 의 FWG-01~ 코드)",
+      "value": "12",
+      "as_of": "2026-12-20",
+      "source": "README 「관제 게이트 12(FWG-01~FWG-12)」 ↔ assets/app.js 의 서로 다른 FWG-nn 코드 = 12 (FWG-01 … FWG-12)",
+      "stale": [
+        "관제 게이트 11",
+        "관제 게이트 13",
+        "FWG-13"
+      ],
+      "severity": "fail",
+      "why": "게이트를 더하거나 빼면서 README 의 수를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import re,pathlib;print(len(set(re.findall(r'FWG-[0-9][0-9]', pathlib.Path('assets/app.js').read_text(encoding='utf-8')))))\""
+      }
+    }
+  ]
+}
