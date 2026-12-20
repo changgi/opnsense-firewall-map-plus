@@ -1,0 +1,45 @@
+name: ci
+
+# Firewall Map+ Archive Edition — push·PR 마다 브리지 보안 가드 시험(node --test)과 게이트 두 단계
+# (결함 주입 자기시험 · 문서 수치 동기화). 의존성 설치 없음(브리지·시험 모두 Node 표준 라이브러리만).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: 브리지 가드 시험 · 게이트
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 저장소 받기
+        uses: actions/checkout@v7
+
+      - name: Node.js 24 설정
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Python 3.12 설정
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: 브리지 보안 가드 시험 (루프백 바인딩 · CORS · GET 전용 · 키 비로그)
+        run: node --test tests/bridge-gate.test.mjs
+
+      - name: 게이트 자기시험 (결함 주입 — 실제로 멈추는가)
+        run: python3 scripts/gate_selftest.py
+
+      - name: 문서–코드 수치 동기화
+        run: python3 scripts/verify_doc_sync.py --gate
