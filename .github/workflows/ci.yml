@@ -24,6 +24,14 @@ jobs:
     steps:
       - name: 저장소 받기
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # gitleaks 가 커밋 이력을 본다
+
+      # 시크릿 스캔 — 유출된 키는 코드 리뷰보다 먼저 잡아야 한다(CI-AI-SECRET-SCAN-SKIP 대응).
+      - name: 시크릿 스캔 (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Node.js 24 설정
         uses: actions/setup-node@v7
