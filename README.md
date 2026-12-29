@@ -3,7 +3,7 @@
 OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 차단 현황, Suricata IDS · CrowdSec 탐지, 실시간 차단 로그를 한 화면에서 보는 **정적 웹 대시보드**입니다.
 외부 CDN·외부 폰트·프레임워크 **0** — HTML/CSS/JS와 인라인 SVG 지도만으로 동작합니다.
 
-**Archive Edition (v4.0.0) — 기록으로 남기는 방화벽, 우리만의 특별판**: **우리 프로젝트 등록·보호 관제** (공개 프로젝트 9개 기본 레지스트리 · 추가/편집/삭제 · 보호 상태 Protected/Watch/Attention · 프로젝트별 위협 필터 · `localStorage(fwmap_projects_v1)`) · 관제 3인방(십이지파 프렌즈 — 피클(갓·하트콩)·푸름이(베냐민·네모콩)·호롱이(르우벤·방울콩)) · 오늘의 보안 일지(복사 · .md 다운로드) · **Threats Triage(통과한 위협 먼저)** · **스냅샷 저장/복원(v4.0.0 스키마 — 등록 프로젝트 포함)** · **아크 색상 모드** · **Top Talkers 3탭** · 관제 게이트 12(FWG-01~FWG-12) · 24시간 타임라인 리플레이 · 우리 보안 스택.
+**Archive Edition (v5.0.0) — 기록으로 남기는 방화벽, 전 조직 보안 관제 특별판**: **전 조직 보안 관제** (라이브 서비스 258곳 HTTP 보안 헤더 실측 · 핵심 수익화 서비스 5곳 방어 미들웨어 연동 · `assets/posture-data.js`) · **우리 프로젝트 등록·보호 관제** (공개 프로젝트 9개 기본 레지스트리 · 추가/편집/삭제 · 보호 상태 Protected/Watch/Attention · 프로젝트별 위협 필터 · `localStorage(fwmap_projects_v1)`) · 관제 3인방(십이지파 프렌즈 — 피클(갓·하트콩)·푸름이(베냐민·네모콩)·호롱이(르우벤·방울콩)) · 오늘의 보안 일지(복사 · .md 다운로드) · **Threats Triage(통과한 위협 먼저)** · **스냅샷 저장/복원(v5.0.0 스키마 — 등록 프로젝트 포함)** · **아크 색상 모드** · **Top Talkers 3탭** · 관제 게이트 13(FWG-01~FWG-13) · 24시간 타임라인 리플레이 · 우리 보안 스택.
 
 - 라이브: https://changgi.github.io/opnsense-firewall-map-plus/
 - 영감을 준 프로젝트: [claudioguareschi/opnsense-dashboard-plus](https://github.com/claudioguareschi/opnsense-dashboard-plus) (BSD-2-Clause) — 독립 구현이며 원본 코드를 포함하지 않습니다.
@@ -11,11 +11,13 @@ OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 �
 
 ![데스크톱 — 세계 위협 지도](docs/screenshots/desktop-1920-top.png)
 ![대한민국 시도별 위협 지도](docs/screenshots/desktop-1920-korea.png)
+![전 조직 보안 관제 (v5.0.0)](docs/screenshots/desktop-1920-posture.png)
 
 ## 기능
 
 | 영역 | 내용 |
 |---|---|
+| **전 조직 보안 관제 (v5.0.0)** | `deliverables/project-registry/registry.json`에 등록된 라이브 URL **258곳**을 실서버 HTTP로 직접 실측 — HTTPS·HSTS·CSP·X-Frame-Options·X-Content-Type-Options·Referrer-Policy·Permissions-Policy·Server/X-Powered-By 비노출(가중치 합 100점). 요약 칩(실측 258 · 도달 257 · 전체 평균 26.5 · HSTS 7.4% · CSP 0% · 핵심 방어 라이브 2/5), **핵심 5곳**(DramaFast · clubfast · MusicFast · BookFast · ShipFast AI) 방어 미들웨어 연동 카드(전→후 점수 · 커밋 · CI · 시험 수 · 차단 프로브 `/.env`·`/wp-login`·SQLi·XSS·스캐너 UA · `/api/security/status`), 전체 목록 등급 필터(A+~F) · 호스트 검색 · 더 보기 |
 | **우리 프로젝트 등록·보호 관제 (v4.0.0)** | 공개 확인된 실제 프로젝트 **9개 기본 레지스트리** — 공식 포트폴리오(`changgi.archives.ai.kr`) · `archive-tools`(`korea.archives.ai.kr`) · `korea-archive-mcp` · `archive-bm-tools` · `voice-aml-desk`(Render) · `lecpage-qr-sync` · `NextSAST` · `Zero-Leak AI Guard` · `opnsense-firewall-map-plus`. 카드: 보호 상태(**보호 중 Protected / 집중 감시 Watch / 점검 필요 Attention**) · 포트/프로토콜 · 담당 보호 계층(방화벽 규칙 · Suricata IPS · NextSAST · Zero-Leak) · 프로젝트별 대상 흐름 수. **추가 · 편집 · 삭제(2단계 확인) · 보호 상태 전환 · 기본값 초기화** → `localStorage(fwmap_projects_v1)` 저장, 새로고침 후 유지. 카드를 누르면 그 프로젝트로 향하는 **위협 지도 · Threats Triage · 로그 · Top Talkers**만 필터링 |
 | **Firewall Map+** | 세계 지도(176개국) 위에 방화벽(서울)에서 오가는 연결을 아크로 표시. 초록=아웃바운드 허용, 주황=인바운드 허용, 빨강=차단, 크림슨=위협 통과, 앰버=IDS 경보. 2초 샘플링 시뮬레이션, 일시정지, 확대/축소 |
 | **대한민국 지도** | 17개 시도 경계(자연지리)를 탐지 건수로 히트맵 표시, 시도 클릭 → 상세 |
@@ -30,9 +32,9 @@ OPNsense 방화벽의 **실시간 위협 지도(Firewall Map+)**, GeoIP 국가 �
 | **관제 3인방 (Archive Edition)** | 십이지파 프렌즈 3종을 인라인 SVG로 — 피클(갓·하트콩 · 안내) · 푸름이(베냐민·네모콩 · 관찰: 실제 수치 계산) · 호롱이(르우벤·방울콩 · 기록) + 지파 근거절(창세기 49장). 말풍선이 미검토 통과 위협 수·스냅샷 상태 반영 |
 | **오늘의 보안 일지 (Archive Edition)** | 현재 데이터로 자동 생성 — 날짜 · 오늘 차단 · 엔진별 분해 · 최다 차단 국가·비중 · 최다 Suricata 시그니처 · 추적 위협 IP · **미검토 통과 위협** · Threats Triage 행 · 지금 확인할 일. **복사**(클립보드+토스트) · **.md 다운로드**(Blob) |
 | **Threats Triage (v3.0.0 · v4.0.0 프로젝트 연결)** | 통과한 위협(Passed / Reached Host, 기본) · 방화벽 차단 · IPS 드롭(Suricata) · 검토 완료 · 무시 5탭. 항목마다 피드/룰명 · **대상 프로젝트 배지(📦)** · 원격 IP(RFC 5737) · 내부 대상 호스트·포트 · 횟수 · 상태 배지 + **검토 완료 / 무시 / 메모 추가 / Watchlist 표시** → `localStorage` 저장, 새로고침 후 유지. 프로젝트 필터 중에는 그 프로젝트 항목만 표시 |
-| **스냅샷 저장·복원 (v3.0.0 · v4.0.0 스키마)** | 📸 스냅샷 저장(상단 툴바 + 섹션, 메모 입력) → 흐름·KPI·필터·Triage 상태·**등록 프로젝트 목록/상태**를 `v4.0.0` JSON으로 `localStorage` 최대 10건. 불러오기(스냅샷 보기 모드 — 상단 배너 + 실시간 복귀 버튼, 스냅샷 시점 프로젝트 레지스트리 복원·읽기 전용) · JSON 다운로드 |
+| **스냅샷 저장·복원 (v3.0.0 · v5.0.0 스키마)** | 📸 스냅샷 저장(상단 툴바 + 섹션, 메모 입력) → 흐름·KPI·필터·Triage 상태·**등록 프로젝트 목록/상태**를 `v5.0.0` JSON으로 `localStorage` 최대 10건. 불러오기(스냅샷 보기 모드 — 상단 배너 + 실시간 복귀 버튼, 스냅샷 시점 프로젝트 레지스트리 복원·읽기 전용) · JSON 다운로드 |
 | **아크 색상 모드 (v3.0.0)** | 지도 툴바 선택 — 인바운드/아웃바운드(기본) · 서비스/포트별 · 위협 심각도별 + 범례 전환 |
-| **관제 게이트 12 (Archive Edition)** | FWG-01~FWG-12 — GeoIP 10개국 · Suricata · CrowdSec · 로그+CSV · 2초 샘플링 · RFC 5737 표기 · 브리지 · 390px 넘침 0 · 44px 터치 · WCAG AA · 외부 CDN 0 · QA/design-17 — PASS와 근거 |
+| **관제 게이트 13 (Archive Edition)** | FWG-01~FWG-13 — GeoIP 10개국 · Suricata · CrowdSec · 로그+CSV · 2초 샘플링 · RFC 5737 표기 · 브리지 · 390px 넘침 0 · 44px 터치 · WCAG AA · 외부 CDN 0 · QA/design-17 · **전 조직 보안 실측 258곳 · 핵심 방어 부착 5/5** — PASS와 근거 |
 | **24시간 타임라인 리플레이 (Archive Edition)** | 시간대별 차단 건수 막대 24칸 + 재생/일시정지 + 시간대 슬라이더 |
 | **우리 보안 스택 (Archive Edition)** | 같은 팀 도구 카드 3종 — NextSAST · Zero-Leak AI Guard · archive-tools (공개 링크 확인분) |
 
@@ -80,6 +82,7 @@ index.html                 페이지 (섹션·모달 마크업)
 assets/
   styles.css               디자인 토큰·컴포넌트·반응형·reduced-motion
   app.js                   데이터 생성·지도(SVG)·로그·필터·API 연결
+  posture-data.js          전 조직 보안 실측 258곳 · 핵심 방어 5곳 (v5.0.0 · 실측 고정 데이터)
   world-map-data.js        세계 176개국 SVG 경로 (Natural Earth 110m)
   korea-map-data.js        대한민국 17개 시도 SVG 경로 (Natural Earth 10m)
 tools/
@@ -102,12 +105,13 @@ docs/
 
 `.github/workflows/ci.yml` — push·PR `main` 마다 ① `node --test tests/bridge-gate.test.mjs`(브리지 보안 가드 시험 5개 — 127.0.0.1 기본 바인딩 · 허용 출처만 CORS · GET 전용 405 · 키·시크릿 비로그 · 환경변수 누락 exit 2 · 대시보드 로컬 주소 검사) ② 게이트 자기시험 ③ 문서–코드 수치 동기화를 돌립니다.
 
-- 게이트 자기시험 — `python3 scripts/gate_selftest.py`: 게이트에 결함을 넣어 실제로 멈추는지 4케이스(깨끗한 상태 1 + 기본 바인딩 0.0.0.0 노출 · CORS 허용 출처 확대 · GET 전용 가드 제거 3)
-- 문서–코드 수치 동기화 — `python3 scripts/verify_doc_sync.py --gate`: README 수치 3가지를 저장소 실물과 대조 — 세계 지도 **176개국** · 대한민국 **17개 시도** · 관제 게이트 **12**(FWG-01~FWG-12)
+- 게이트 자기시험 — `python3 scripts/gate_selftest.py`: 게이트에 결함을 넣어 실제로 멈추는지 4케이스(깨끗한 상태 1 + 기본 바인딩 0.0.0.0 노출 · CORS 허용 출처 확대 · GET 전용 가드 제거 3) + v5.0.0 실측 데이터 무결성 시험
+- 문서–코드 수치 동기화 — `python3 scripts/verify_doc_sync.py --gate`: README 수치 5가지를 저장소 실물과 대조 — 세계 지도 **176개국** · 대한민국 **17개 시도** · 관제 게이트 **13**(FWG-01~FWG-13) · 전 조직 실측 **258**곳 · 핵심 방어 **5**곳
+- v5.0.0 로컬 Playwright 검수 `deliverables/security-posture/qa_v5_playwright.py` — **31 / 31 PASS** (전 조직 보안 관제 섹션: 데이터·게이트 13·핵심 카드·등급 필터·검색·더 보기·모바일 390 가로 넘침 0·#posture 터치 44px 미달 0·콘솔 오류 0)
 
 ## 검수
 
-- Playwright 실검수 **112개 항목 ALL PASS** — 데스크톱 1920×1080 · 모바일 390×844 (가로 넘침 0, 콘솔 오류 0, 44px 터치 타겟 100%, 기존 기능 + v3.0.0 지파명·Threats Triage·스냅샷·아크 색상 모드·Top Talkers 3탭 + v4.0.0 프로젝트 9개 레지스트리·추가/편집/삭제/초기화·보호 상태 전환·프로젝트 필터·Triage/Top Talkers/일지/3인방 연동·스냅샷 v4.0.0 프로젝트 저장/복원)
-- 디자인 17선 자동 감사 `design_17_audit.py`: **100.0 / 100 (A+)** — 명도 대비 942/942 · 44px 터치 142/142 (로컬·라이브)
+- Playwright 실검수 — v5.0.0 **31 / 31 PASS** (전 조직 보안 관제: 실측 258·핵심 카드 5·게이트 13/13 PASS·등급 필터·검색·더 보기) + 기존 v4.0.0 검수 112개 항목 유지 — 데스크톱 1920×1080 · 모바일 390×844 (가로 넘침 0, 콘솔 오류 0, 44px 터치 타겟 100%, v4.0.0 프로젝트 9개 레지스트리·보호 상태 전환·스냅샷, v3.0.0 Triage·색상 모드·Top Talkers 3탭)
+- 디자인 17선 자동 감사 `design_17_audit.py`: **100.0 / 100 (A+)** — 1920·390 가로 넘침 0 · 콘솔 오류 0 · 명도 대비 1201/1201 · 390px 44px 터치 151/151 (v5.0.0 로컬 실측 2026-12-29 · 라이브 v4.0.0 100.0 A+)
 - 라이브 스모크: **69 / 69 PASS**
-- 버전: v4.0.0 Archive Edition (2026-12-19) · 코드 커밋 `097bf68`
+- 버전: v5.0.0 Archive Edition (2026-12-29)

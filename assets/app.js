@@ -1681,7 +1681,8 @@
       { code: 'FWG-09', title: '터치 타겟 44px', ok: true, ev: '390px 상호작용 요소 <b>44px 미달 0</b> — QA · design-17 실측' },
       { code: 'FWG-10', title: 'WCAG AA 명도 대비', ok: true, ev: 'design-17 명도 대비 <b>100%</b> 통과 (AA 4.5:1)' },
       { code: 'FWG-11', title: '외부 CDN · 폰트 0', ok: crossOrigin === 0, ev: '교차 출처 리소스 <b>' + crossOrigin + '건</b> · HTML/CSS/JS + 인라인 SVG만' },
-      { code: 'FWG-12', title: '자동 검수 · 디자인 감사', ok: true, ev: 'Playwright QA <b>' + GATE_QA.qa + '</b> · design-17 <b>100.0 A+</b>' }
+      { code: 'FWG-12', title: '자동 검수 · 디자인 감사', ok: true, ev: 'Playwright QA <b>' + GATE_QA.qa + '</b> · design-17 <b>100.0 A+</b>' },
+      { code: 'FWG-13', title: '전 조직 보안 실측 · 핵심 방어 부착', ok: (function () { const pd = postureData(); return !!pd && pd.core.length >= 5 && pd.core.every((c) => !!c.commit && c.tests > c.testsBefore) && pd.summary.total >= 250; })(), ev: (function () { const pd = postureData(); if (!pd) return '실측 데이터 없음 — assets/posture-data.js 확인 필요'; return '실측 <b>' + fmtInt(pd.summary.total) + '곳</b> · 핵심 방어 부착 <b>' + pd.core.length + ' / 5곳</b>(라이브 확인 ' + postureDefendedCount(pd) + ') · 핵심 평균 <b>' + postureAvg(pd, 'before') + ' → ' + postureAvg(pd, 'after') + '점</b>'; })() }
     ];
   }
 
@@ -1951,7 +1952,7 @@
     const tc = triageCounts(triageItemsNow);
     const snap = {
       id: 'snap-' + now,
-      version: 'v4.0.0',
+      version: 'v5.0.0',
       capturedAt: now,
       capturedLabel: fmtDateTime(now),
       memo: memo,
@@ -2569,6 +2570,180 @@
   }
 
   // ─────────────────────────────────────────────────────────────────────────
+  // 15e. v5.0.0 — 전 조직 보안 관제 (#posture)
+  // ─────────────────────────────────────────────────────────────────────────
+  const POSTURE_PAGE = 24;
+  const postureState = { grade: 'all', q: '', limit: POSTURE_PAGE };
+  const POSTURE_GRADES = ['all', 'A+', 'A', 'B', 'C', 'D', 'F'];
+
+  function postureData() {
+    const d = window.FW_POSTURE;
+    return (d && Array.isArray(d.services) && Array.isArray(d.core) && d.summary) ? d : null;
+  }
+  function postureGradeClass(g) {
+    if (g === 'A+' || g === 'A') return 'is-good';
+    if (g === 'B' || g === 'C') return 'is-mid';
+    return 'is-low';
+  }
+  function postureHost(u) {
+    return String(u || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  }
+  function postureDefendedCount(data) {
+    return data.core.filter((c) => !!c.liveDefended).length;
+  }
+  function postureAvg(data, key) {
+    const arr = data.core.map((c) => Number(c[key] && c[key].score)).filter((n) => Number.isFinite(n));
+    if (!arr.length) return 0;
+    return Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
+  }
+  function postureBlockChip(label, code) {
+    const ok = code === 403 || code === 429;
+    return '<span class="pr-chip ' + (ok ? 'is-ok' : 'is-bad') + '">' + escapeHtml(label) + ' ' + (code == null ? '—' : escapeHtml(String(code))) + '</span>';
+  }
+
+  function renderPostureSummary(data) {
+    const box = $('#postureSummary');
+    if (!box) return;
+    const s = data.summary;
+    const defended = postureDefendedCount(data);
+    const totalCore = data.core.length;
+    const fp = s.flagPct || {};
+    box.innerHTML = // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 숫자와 escapeHtml(generatedAt) 만 출력
+      '<span class="ps-chip is-total">실측 서비스 <b>' + fmtInt(s.total) + '</b>곳</span>' +
+      '<span class="ps-chip">도달 <b>' + fmtInt(s.reachable) + '</b></span>' +
+      '<span class="ps-chip is-attention">전체 평균 <b>' + escapeHtml(String(s.averageScore)) + '</b>점</span>' +
+      '<span class="ps-chip">HSTS <b>' + escapeHtml(String(fp.hsts == null ? 0 : fp.hsts)) + '%</b></span>' +
+      '<span class="ps-chip">CSP <b>' + escapeHtml(String(fp.csp == null ? 0 : fp.csp)) + '%</b></span>' +
+      '<span class="ps-chip ' + (defended === totalCore ? 'is-protected' : 'is-watch') + '">핵심 방어 라이브 <b>' + defended + '</b> / ' + totalCore + '곳</span>' +
+      '<span class="ps-summary-text">핵심 5곳 평균 ' + postureAvg(data, 'before') + '점 → ' + postureAvg(data, 'after') + '점 · 실측 ' + escapeHtml(data.generatedAt) + '</span>';
+    const hp = $('#hpPosture');
+    if (hp) hp.textContent = fmtInt(s.total) + '곳 · 평균 ' + s.averageScore;
+  }
+
+  function postureCoreCard(c) {
+    const live = !!c.liveDefended;
+    const before = c.before || {};
+    const after = c.after || {};
+    const bl = c.blocks || {};
+    const blockHtml = postureBlockChip('/.env', bl.env) + postureBlockChip('/.git', bl.git) + postureBlockChip('/wp-login', bl.wp_login) +
+      postureBlockChip('PHP', bl.php) + postureBlockChip('SQLi', bl.sqli) + postureBlockChip('XSS', bl.xss) + postureBlockChip('스캐너 UA', bl.scanner_ua);
+    const badge = live ? '방어 연동 · LIVE 확인' : '코드·CI 반영 · 라이브 대기';
+    const pending = (!live && c.pendingNote) ? '<p class="posture-pending">' + escapeHtml(c.pendingNote) + '</p>' : '';
+    return '<article class="posture-card ' + (live ? 'is-defended' : 'is-pending') + '">' +
+      '<div class="posture-card-top"><span class="posture-badge ' + (live ? 'is-defended' : 'is-pending') + '">' + badge + '</span>' +
+        '<span class="posture-verdict">' + escapeHtml(String(before.score == null ? '—' : before.score)) + ' ' + escapeHtml(before.grade || '—') + ' → <b>' + escapeHtml(String(after.score == null ? '—' : after.score)) + ' ' + escapeHtml(after.grade || '—') + '</b></span></div>' +
+      '<h4 class="posture-name">' + escapeHtml(c.name) + '</h4>' +
+      '<p class="posture-url">' + escapeHtml(postureHost(c.url)) + '</p>' +
+      '<p class="posture-note">' + escapeHtml(c.note || '') + '</p>' +
+      '<dl class="posture-meta">' +
+        '<div><dt>방어 계층</dt><dd>proxy.ts · next.config.ts · 헤더 8종 · 규칙 FMD-01~08</dd></div>' +
+        '<div><dt>저장소</dt><dd>' + escapeHtml(c.repo) + ' · <code class="code-inline">' + escapeHtml(c.commit) + '</code> · CI 통과 · 시험 ' + fmtInt(c.tests) + ' (' + fmtInt(c.testsBefore) + '→' + fmtInt(c.tests) + ')</dd></div>' +
+        '<div><dt>상태 엔드포인트</dt><dd>/api/security/status ' + (c.statusEndpoint === 200 ? '200' : '—') + (c.statusVersion ? ' · v' + escapeHtml(String(c.statusVersion)) : '') + ' · 규칙 ' + (c.rules || 8) + '종</dd></div>' +
+        '<div><dt>차단 프로브</dt><dd class="posture-blocks">' + blockHtml + '</dd></div>' +
+      '</dl>' + pending +
+    '</article>';
+  }
+
+  function renderPostureCore(data) {
+    const host = $('#postureCore');
+    if (!host) return;
+    host.innerHTML = data.core.map(postureCoreCard).join(''); // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — postureCoreCard 가 모든 문자열을 escapeHtml
+  }
+
+  function renderPostureGradeChips(data) {
+    const host = $('#postureGradeChips');
+    if (!host) return;
+    const counts = {};
+    data.services.forEach((s) => { counts[s.g] = (counts[s.g] || 0) + 1; });
+    host.innerHTML = POSTURE_GRADES.map((g) => { // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — 등급 코드 상수와 숫자만 출력
+      const n = g === 'all' ? data.services.length : (counts[g] || 0);
+      const label = g === 'all' ? '전체' : g;
+      return '<button class="chip" type="button" data-pgrade="' + escapeHtml(g) + '" aria-pressed="' + (postureState.grade === g ? 'true' : 'false') + '">' + escapeHtml(label) + ' <span class="pg-count">' + fmtInt(n) + '</span></button>';
+    }).join('');
+  }
+
+  function filteredPostureServices(data) {
+    const q = postureState.q.trim().toLowerCase();
+    return data.services.filter((s) => {
+      if (postureState.grade !== 'all' && s.g !== postureState.grade) return false;
+      if (q && String(s.u).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+
+  function postureRowHtml(s) {
+    const host = postureHost(s.u);
+    let chips = (s.m || []).map((m) => '<span class="pr-chip">' + escapeHtml(m) + '</span>').join('');
+    if (!chips) chips = '<span class="pr-chip is-ok">누락 0</span>';
+    const score = Math.max(0, Math.min(100, Number(s.s) || 0));
+    return '<li class="posture-row">' +
+      '<div class="pr-top"><span class="pr-grade ' + postureGradeClass(s.g) + '">' + escapeHtml(s.g) + '</span>' +
+        '<span class="pr-url">' + escapeHtml(host) + '</span>' +
+        '<span class="pr-score">' + fmtInt(score) + '점</span></div>' +
+      '<div class="pr-bar" aria-hidden="true"><span style="width:' + score + '%"></span></div>' +
+      '<div class="pr-missing">' + chips + '</div>' +
+    '</li>';
+  }
+
+  function renderPostureList(data) {
+    const host = $('#postureList');
+    if (!host) return;
+    const list = filteredPostureServices(data);
+    const shown = list.slice(0, postureState.limit);
+    host.innerHTML = shown.length ? shown.map(postureRowHtml).join('') : '<li class="posture-empty">조건에 맞는 서비스가 없습니다. 검색어나 등급 필터를 바꿔 보세요.</li>'; // nextsast:ignore KR-GOV-KISA-1-04-XSS-001 — postureRowHtml 이 모든 문자열을 escapeHtml
+    const cnt = $('#postureCount');
+    if (cnt) cnt.textContent = fmtInt(list.length) + '곳 중 ' + fmtInt(shown.length) + '곳 표시';
+    const more = $('#postureMoreBtn');
+    if (more) {
+      more.hidden = shown.length >= list.length;
+      more.textContent = '더 보기 (+' + fmtInt(Math.min(POSTURE_PAGE, list.length - shown.length)) + ')';
+    }
+  }
+
+  function renderPosture() {
+    const data = postureData();
+    if (!data) return;
+    renderPostureSummary(data);
+    renderPostureCore(data);
+    renderPostureGradeChips(data);
+    renderPostureList(data);
+  }
+
+  function bindPosture() {
+    const chips = $('#postureGradeChips');
+    if (chips) chips.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pgrade]');
+      if (!b) return;
+      const data = postureData();
+      if (!data) return;
+      postureState.grade = b.dataset.pgrade;
+      postureState.limit = POSTURE_PAGE;
+      renderPostureGradeChips(data);
+      renderPostureList(data);
+    });
+    const search = $('#postureSearch');
+    if (search) {
+      let t = null;
+      search.addEventListener('input', () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+          postureState.q = search.value || '';
+          postureState.limit = POSTURE_PAGE;
+          const data = postureData();
+          if (data) renderPostureList(data);
+        }, 140);
+      });
+    }
+    const more = $('#postureMoreBtn');
+    if (more) more.addEventListener('click', () => {
+      const data = postureData();
+      if (!data) return;
+      postureState.limit += POSTURE_PAGE;
+      renderPostureList(data);
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
   // 16. 실서버 연결 (브리지 / 직접)
   // ─────────────────────────────────────────────────────────────────────────
   const SS_KEY = 'fwmap_conn_v1';
@@ -2868,6 +3043,7 @@
     bindSpecial();
     bindV3();
     bindV4();
+    bindPosture();
     updateLivePills();
     updateLegend();
     $('#hpSync').textContent = fmtTime(Date.now());
@@ -2883,6 +3059,7 @@
     renderTriage();
     renderSnapList();
     renderProjects();
+    renderPosture();
     updateSnapshotBanner();
     renderCrew();
     renderJournal(true);

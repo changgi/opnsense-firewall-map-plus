@@ -124,3 +124,41 @@ test('대시보드: 브리지 주소로 로컬(127.0.0.1 · localhost · [::1])�
   assert.ok(APP_SRC.includes(String.raw`/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/i`),
     'testConnection 의 로컬 주소 전용 검사가 사라졌다');
 });
+
+// ── v5.0.0 — 전 조직 보안 관제 데이터 무결성 ────────────────────────────────
+const POSTURE_SRC = readFileSync(path.join(ROOT, 'assets', 'posture-data.js'), 'utf8');
+function loadPosture() {
+  // 데이터 파일은 브라우저에서 그대로 실행되는 JS 객체 리터럴(같은 줄 nextsast:ignore 주석 포함) — Function 으로 평가해 읽는다.
+  const body = POSTURE_SRC.slice(POSTURE_SRC.indexOf('=') + 1).trim().replace(/;$/, '');
+  return new Function('return (' + body + ');')();
+}
+
+test('전 조직 보안 데이터: 실측 258곳 · 핵심 5곳 · 점수 0~100 · 등급 일관', () => {
+  const p = loadPosture();
+  assert.equal(p.services.length, 258);
+  assert.equal(p.summary.total, 258);
+  assert.equal(p.summary.reachable, 257);
+  assert.equal(p.core.length, 5);
+  for (const s of p.services) {
+    assert.ok(s.s >= 0 && s.s <= 100, `${s.u} 점수 범위 밖: ${s.s}`);
+    assert.ok(['A+', 'A', 'B', 'C', 'D', 'F'].includes(s.g), `${s.u} 등급: ${s.g}`);
+  }
+  const ids = p.core.map((c) => c.id).sort();
+  assert.deepEqual(ids, ['bookfast', 'clubfast', 'dramafast', 'musicfast', 'shipfast-ai']);
+});
+
+test('전 조직 보안 데이터: 핵심 5곳 모두 방어 커밋 · 시험 증가 · 헤더 8종 정의', () => {
+  const p = loadPosture();
+  for (const c of p.core) {
+    assert.ok(c.commit && c.commit.length >= 7, `${c.id} 커밋 없음`);
+    assert.ok(c.tests > c.testsBefore, `${c.id} 시험 수가 늘지 않았다`);
+    assert.ok(c.before && typeof c.before.score === 'number', `${c.id} 전 점수 없음`);
+    assert.ok(c.after && typeof c.after.score === 'number', `${c.id} 후 점수 없음`);
+    assert.ok(c.statusEndpoint === 200 || c.pendingNote, `${c.id} 상태 엔드포인트도 대기 사유도 없다`);
+    assert.ok(c.blocks && Object.prototype.hasOwnProperty.call(c.blocks, 'env'), `${c.id} 차단 프로브 없음`);
+  }
+  const app = readFileSync(path.join(ROOT, 'assets', 'app.js'), 'utf8');
+  assert.ok(app.includes('FWG-13'), 'FWG-13 게이트가 없다');
+  assert.ok(app.includes("data-pgrade"), '등급 필터 칩 렌더가 없다');
+  assert.ok(app.includes('posture-data.js') || readFileSync(path.join(ROOT, 'index.html'), 'utf8').includes('assets/posture-data.js'), '데이터 스크립트 태그가 없다');
+});

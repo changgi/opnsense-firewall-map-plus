@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-20",
+  "updated": "2026-12-29",
   "note": "문서에 적힌 수치의 '지금 값'과 '지난 값'. 지난 값이 현재 주장으로 남아 있으면 scripts/verify_doc_sync.py 가 잡는다. 값은 README 와 저장소 실물에서 다시 잰 것만 적는다(2026-12-20).",
   "scan": [
     "README.md"
@@ -58,19 +58,58 @@
       "id": "fwg-gates",
       "project": "opnsense-firewall-map-plus",
       "label": "관제 게이트 수 (assets/app.js 의 FWG-01~ 코드)",
-      "value": "12",
-      "as_of": "2026-12-20",
-      "source": "README 「관제 게이트 12(FWG-01~FWG-12)」 ↔ assets/app.js 의 서로 다른 FWG-nn 코드 = 12 (FWG-01 … FWG-12)",
+      "value": "13",
+      "as_of": "2026-12-29",
+      "source": "README 「관제 게이트 13(FWG-01~FWG-13)」 ↔ assets/app.js 의 서로 다른 FWG-nn 코드 = 13 (FWG-01 … FWG-13)",
       "stale": [
+        "관제 게이트 12",
         "관제 게이트 11",
-        "관제 게이트 13",
-        "FWG-13"
+        "FWG-12"
       ],
       "severity": "fail",
       "why": "게이트를 더하거나 빼면서 README 의 수를 안 고치면 어긋난다.",
       "probe": {
         "kind": "command",
         "command": "{py} -c \"import re,pathlib;print(len(set(re.findall(r'FWG-[0-9][0-9]', pathlib.Path('assets/app.js').read_text(encoding='utf-8')))))\""
+      }
+    },
+    {
+      "id": "posture-services",
+      "project": "opnsense-firewall-map-plus",
+      "label": "전 조직 보안 실측 서비스 수 (assets/posture-data.js FW_POSTURE.services)",
+      "value": "258",
+      "as_of": "2026-12-29",
+      "source": "README 「라이브 서비스 258곳」 ↔ assets/posture-data.js FW_POSTURE.services = 258 (deliverables/project-registry/registry.json 2026-12-29 실측)",
+      "stale": [
+        "라이브 서비스 257곳",
+        "실측 257",
+        "255곳",
+        "258곳 미만"
+      ],
+      "severity": "fail",
+      "why": "실측 대상을 늘리거나 줄이면서 README 수를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import json,pathlib,re;t=pathlib.Path('assets/posture-data.js').read_text(encoding='utf-8');t=re.sub(r'\\s//[^\\n]*','',t);print(len(json.loads(t.split('=',1)[1].strip().rstrip(';'))['services']))\""
+      }
+    },
+    {
+      "id": "posture-core",
+      "project": "opnsense-firewall-map-plus",
+      "label": "핵심 방어 연동 서비스 수 (assets/posture-data.js FW_POSTURE.core)",
+      "value": "5",
+      "as_of": "2026-12-29",
+      "source": "README 「핵심 수익화 서비스 5곳 방어 미들웨어 연동」 ↔ assets/posture-data.js FW_POSTURE.core = 5 (dramafast·clubfast·musicfast·bookfast·shipfast-ai)",
+      "stale": [
+        "핵심 방어 4곳",
+        "핵심 4곳",
+        "핵심 서비스 4곳"
+      ],
+      "severity": "fail",
+      "why": "핵심 방어 대상을 늘리거나 줄이면서 README 수를 안 고치면 어긋난다.",
+      "probe": {
+        "kind": "command",
+        "command": "{py} -c \"import json,pathlib,re;t=pathlib.Path('assets/posture-data.js').read_text(encoding='utf-8');t=re.sub(r'\\s//[^\\n]*','',t);print(len(json.loads(t.split('=',1)[1].strip().rstrip(';'))['core']))\""
       }
     }
   ]
